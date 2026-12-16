@@ -1662,7 +1662,7 @@ function podiumIcon(rank,w,tie,martin){
   const man=(arms,col)=>{
     const fig=`stroke="${col}" stroke-width="1.8" stroke-linecap="round" fill="none"`;
     const a=arms==='up'?'M0 -8L-4 -13M0 -8L4 -13':arms==='push'?'M0 -8L7 -9M0 -8L-4 -5':arms==='pushL'?'M0 -8L-7 -9M0 -8L4 -5':'M0 -8L-4 -5M0 -8L4 -5';
-    return `<circle cx="0" cy="-12" r="3" fill="${col}"/><path ${fig} d="M0 -9V-3M0 -3L-3 0M0 -3L3 0M${a}"/>`;
+    return `<circle cx="0" cy="-12" r="3" fill="${col}"/><path ${fig} d="M0 -9V-3M0 -3L-3 0M0 -3L3 0${a}"/>`;
   };
   let f;
   if(rank>=1&&rank<=3){
@@ -2109,7 +2109,7 @@ let _ml=null;
 // Empfängerfeld im E-Mail-Fenster: vorbelegt mit den Adressen aus den Einstellungen, vor dem Senden änderbar oder (falls keine hinterlegt sind) einzutragen
 const mailToField=o=>`<label>Empfänger (mit Komma trennen)</label><input type="text" id="mlTo" value="${esc(o.to.join(', '))}" placeholder="name@beispiel.de, name2@beispiel.de" autocomplete="off">${o.to.length?'':'<p class="muted">In den Einstellungen (⚙) sind für dieses Gerät noch keine E-Mail-Adressen hinterlegt. Trage sie hier ein oder dort bei jedem Namen.</p>'}`;
 function mailRecipients(o){const el=document.getElementById('mlTo');if(!el)return o.to;o.to=[...new Set(el.value.split(/[,;\s]+/).map(x=>x.trim()).filter(x=>/.@./.test(x)))];return o.to}
-const openMailto=u=>{location.href=u}; // eigene Funktion, damit sie sich testen lässt
+let openMailto=u=>{location.href=u}; // eigene Funktion, damit sie sich testen lässt
 const mailtoUrl=(to,subject,body)=>'mailto:'+to.map(x=>x.replace(/[%?&#\s]/g,encodeURIComponent)).join(',')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body).replace(/%0A/g,'%0D%0A');
 // Handy-Web: Eine Web-App kann keine E-Mail mit Anhang öffnen. Deshalb: Datei wird im Download-Ordner erzeugt, die E-Mail (Empfänger, Betreff, Text) ohne Anhang geöffnet; den Anhang hängt man selbst an.
 // PC-Browser mit Teilen-Dialog (Windows): zusätzlich der Weg MIT Anhang (Teilen → Mail), Empfänger und Betreff werden kopiert
@@ -2129,7 +2129,8 @@ function mailDialogIOS(o){
   <div style="margin-top:12px">${mailToField(o)}</div>
   <div style="margin-top:10px"><button class="btn sec" onclick="closeModal()">Abbrechen</button></div>`);
 }
-function mailTextOnly(){const o=_ml;if(!o)return;mailRecipients(o);closeModal();setTimeout(()=>openMailto(mailtoUrl(o.to,o.subject,o.body)),300)}
+// direkt im Fingertipp öffnen: verzögert geöffnete mailto-Links blockiert iOS
+function mailTextOnly(){const o=_ml;if(!o)return;mailRecipients(o);openMailto(mailtoUrl(o.to,o.subject,o.body));closeModal()}
 // Windows im Browser: Das Teilen-Fenster („Freigeben“) und mailto bieten nur das NEUE Outlook an. Der .eml-Entwurf öffnet dagegen das Programm, das für .eml-Dateien eingestellt ist (z. B. klassisches Outlook) und enthält Empfänger, Betreff, Text und Anhang.
 const isWindowsPC=()=>!isMobileWeb()&&/Windows/i.test(navigator.userAgent);
 function mailDialogWindows(o){
@@ -2178,7 +2179,7 @@ async function mailShare(){
   const o=_ml;if(!o)return;mailRecipients(o);
   try{
     const file=shareFile(o);
-    try{navigator.clipboard.writeText(o.to.join(', ')).then(()=>toast('Empfänger in die Zwischenablage kopiert – in der E-Mail einfügen.',6000)).catch(()=>{})}catch(e){}
+    if(o.to.length){try{navigator.clipboard.writeText(o.to.join(', ')).then(()=>toast('Empfänger in die Zwischenablage kopiert – in der E-Mail einfügen.',6000)).catch(()=>{})}catch(e){}}
     await navigator.share({files:[file],title:o.subject,text:o.subject+String.fromCharCode(10,10)+o.body});
   }catch(e){
     if(e&&e.name==='AbortError')return; // abgebrochen
@@ -2641,7 +2642,11 @@ function nextApptLine(){
 
 /* ---------- WhatsApp: erst die Nachricht (Zahlungen als Text), dann die Datei ---------- */
 let _wa=null;
-function waDialog(o){_wa={...o,step:0};drawWa()}
+// Im Browser lassen sich .json-Dateien nicht zuverlässig teilen, deshalb als .txt (Inhalt unverändert, der Import nimmt sie an)
+function waDialog(o){
+  if(!androidApp()&&/\.json$/i.test(o.name||''))o={...o,name:o.name.replace(/\.json$/i,'.txt'),mime:'text/plain'};
+  _wa={...o,step:0};drawWa();
+}
 function drawWa(){
   const o=_wa,hasFile=!!o.name;
   showSheet(`<h1>💬 An WhatsApp senden</h1><p class="muted">${hasFile?'In zwei Schritten: erst die Nachricht, dann die Datei.':'Die Nachricht wird an WhatsApp übergeben.'} Im WhatsApp-Fenster wählst du den Chat oder die Gruppe.</p>
@@ -2664,15 +2669,19 @@ async function waStep(n){
     else if(A)A.shareFile(o.name,o.content,'');
     else{
       let done=false;
-      try{const f=new File([o.content],o.name,{type:o.mime||'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:o.name});done=true}}catch(e){if(e&&e.name==='AbortError')return}
-      if(!done){await saveText(o.name,o.content,o.mime);toast('Datei gespeichert: '+o.name+' – in WhatsApp über die Büroklammer anhängen.',8000)}
+      // nur die Datei teilen, ohne title/text: sonst übernimmt WhatsApp am iPhone nur den Text und lässt die Datei weg
+      try{const f=new File([o.content],o.name,{type:o.mime||'text/plain'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});done=true}}catch(e){if(e&&e.name==='AbortError')return;toast('Teilen der Datei nicht möglich: '+(e&&e.name||'')+' '+(e&&e.message||''),9000);if(isIOS())return}
+      if(!done){
+        if(isIOS()){toast('Dieses iPhone kann die Datei nicht teilen. Bitte iOS aktualisieren.',9000);return} // iOS speichert keine Downloads
+        await saveText(o.name,o.content,o.mime);toast('Datei gespeichert: '+o.name+' – in WhatsApp über die Büroklammer anhängen.',8000);
+      }
     }
   }
   o.step=Math.max(o.step,n);if(document.getElementById('modal').innerText.includes('An WhatsApp senden'))drawWa();
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.31.2',APP_BUILD='2026-10-23',APP_UPDATED='2026-11-28';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.31.3',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-16';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
