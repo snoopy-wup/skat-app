@@ -524,7 +524,7 @@ function home(){
   const it=(ic,t,fn,cls)=>`<button class="menu-item ${cls||''}" onclick="${fn}"><span>${ic}</span>${t}</button>`;
   const main=S.started?it('▶','Spieltag fortsetzen ('+S.hands.length+' Spiele)','goApp()','prim'):it('＋','Neuer Spieltag','goApp()','prim');
   const items=[...(S.started?[it('⚙','Einstellungen','openSettings()'),it('✅','Spieltag abschließen','closeDay()')]:[]),...(reopenable()?[it('↩','Letzten Spieltag wieder öffnen','reopenLastDay()')]:[]),it('📋','Gesamtansicht','openOverview()'),it('📊','Statistik','openStats()'),it('🏆','Saisons','openSeasons()'),it('📅','Termine','openAppts()'),it('📤','Export / Senden','openExport()'),it('📥','Import','openImport()'),it('🔍','Suche','openSearch()'),it('❓','Hilfe','openHelp()'),it('ℹ','Info','openInfo()')];
-  return `<div class="home">${navBar(null,true)}<div class="homelogo" onclick="openInfo()">${logoSvg(S.logo,240)}</div><h1 class="hometitle">${APP_NAME}</h1><div class="muted" style="text-align:center;margin-bottom:14px">${APP_TAG}<br><small>Version ${APP_VERSION}</small></div><div class="homemain">${main}</div>${nextApptLine()}<div class="menu-grid">${items.join('')}</div></div>`;
+  return `<div class="home">${navBar(null,true)}<div class="homelogo" onclick="openInfo()">${logoSvg(S.logo,240)}</div><h1 class="hometitle">${APP_NAME}</h1><div class="muted" style="text-align:center;margin-bottom:14px">${APP_TAG}<br><small>Version ${APP_VERSION}</small></div><div class="homemain">${main}</div>${missLine()}${nextApptLine()}<div class="menu-grid">${items.join('')}</div></div>`;
 }
 function render(){
   document.getElementById('app').innerHTML=HOME?home():S.started?board():setup();
@@ -1286,7 +1286,7 @@ function spSettings(){
   return `<label>🎤 Spracheingabe</label>
   <div style="margin:4px 0 8px"><button class="btn sec" id="vsOutBtn" onclick="vsToggleOut()">${vsVoiceOut()?'🔊 Sprachausgabe: an':'🔇 Sprachausgabe: aus (Pop-up statt Ansage)'}</button><div class="muted">Aus: Die App spricht nichts vor, sondern zeigt vor dem Speichern alle gehörten Angaben auf einen Blick in einem Pop-up (Ja/Nein per Sprache oder Tippen).</div></div>
   <label>🃏 Geber-Ansage</label>
-  <div style="margin:4px 0 8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="dgBtn" onclick="dgToggle()">${dgLabel()}</button><button class="btn sec" onclick="dgTest()">▶ Probe anhören</button></div><div class="muted">Ein: Nach jedem abgeschlossenen Spieleintrag sagt die App „Geber ist …“ mit dem Namen des nächsten Gebers (bei Guido mit einem Spruch). Gilt nur für dieses Gerät.</div>
+  <div style="margin:4px 0 8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="dgBtn" onclick="dgToggle()">${dgLabel()}</button><button class="btn sec" onclick="dgTest()">▶ Probe anhören</button></div><div class="muted">Ein: Nach jedem abgeschlossenen Spieleintrag sagt die App „Geber ist …“ mit dem Namen des nächsten Gebers (bei Guido und Karsten mit einem Spruch). Gilt nur für dieses Gerät.</div>
   <label>🗣 Stimme (für alle Ansagen)</label>
   <select id="voSel" onchange="voPick(this.value)">${voOptions()}</select><div class="muted">Die App wählt automatisch die natürlichste deutsche Stimme des Geräts. Am besten klingen in <b>Microsoft Edge</b> die Stimmen „… Online (Natural)“ (z. B. Katja, Conrad, Amala), auf dem <b>iPhone/iPad</b> „… (Verbessert)“ oder „(Premium)“ – laden unter Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch.</div>
   <label>Diagnose</label>
@@ -1321,7 +1321,8 @@ const vsVoiceOut=()=>{try{return localStorage.getItem('skat-voice-out')!=='0'}ca
 const dgOn=()=>{try{return localStorage.getItem('skat-dealer-say')==='1'}catch(e){return false}};
 const dgOk=()=>!!(window.speechSynthesis&&typeof SpeechSynthesisUtterance!=='undefined');
 const DG_GUIDO=['Schlafmütze!','Ja ja, schon wieder!','Guido, wach auf, du bist dran!','Mischen, nicht träumen!','Na, hoffentlich teilst du diesmal die richtigen Karten aus.','Und bitte nicht wieder alle Asse für dich behalten.','Auch das noch. Gleich nickt er wieder ein.','Zählen kannst du ja. Karten verteilen auch?','Guido, bitte nicht wieder einschlafen.','Na dann, viel Glück beim Mischen!'];
-let _dgLast=-1;
+let _dgLast={};
+const DG_KARSTEN=['Karsten mischt. Das kann dauern.','Setzt euch ruhig, Karsten mischt wieder ewig.','Bis Karsten fertig gemischt hat, ist das Bier warm.','Mischen, bis die Karten Falten kriegen. Typisch Karsten.','Karsten mischt. Holt euch schon mal was zu trinken.','Die Karten sind jetzt bestimmt gut gemischt. Oder, Karsten? Karsten?','Gleich sind die Karten so durchgemischt, dass keiner mehr was versteht.','Es sind nur zweiunddreißig Karten, Karsten. Das reicht jetzt.','Wer Karsten kennt, bestellt sich vorher noch eine Runde.','Noch fünf Minuten, dann hat er es.','Alle Mann Geduld. Karsten mischt.','Ein Kartenspiel hält viel aus. Aber Karsten testet die Grenzen.'];
 // Stimme: bevorzugt die natürlichste deutsche Stimme des Geräts (Edge: „… Online (Natural)“, Apple: „Premium/Verbessert“, Chrome: „Google Deutsch“); frei wählbar in den Einstellungen
 let _voices=[];
 function spVoices(){try{_voices=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^de/i.test(v.lang))}catch(e){_voices=[]}return _voices}
@@ -1342,8 +1343,10 @@ function voFill(){const e=document.getElementById('voSel');if(e)e.innerHTML=voOp
 function voPick(n){try{localStorage.setItem('skat-voice-name',n)}catch(e){}dgTest()}
 // Teile der Ansage: Name ruhig, ein Spruch etwas lebhafter
 function dgParts(name){
-  const a=[{t:'Geber ist '+name+'.',o:{rate:.95}}];
-  if(/^guido(\s|$)/i.test(String(name).trim())){let k;do{k=Math.floor(Math.random()*DG_GUIDO.length)}while(k===_dgLast&&DG_GUIDO.length>1);_dgLast=k;a.push({t:DG_GUIDO[k],o:{rate:1.03,pitch:1.08}})}
+  const a=[{t:'Geber ist '+name+'.',o:{rate:.95}}],n=String(name).trim().toLowerCase();
+  const pick=(key,L,o)=>{let k;do{k=Math.floor(Math.random()*L.length)}while(k===_dgLast[key]&&L.length>1);_dgLast[key]=k;a.push({t:L[k],o})};
+  if(/^guido(\s|$)/.test(n))pick('g',DG_GUIDO,{rate:1.03,pitch:1.08});
+  else if(/^karsten(\s|$)/.test(n))pick('k',DG_KARSTEN,{rate:.88,pitch:.97}); // Karsten mischt ewig: Sprüche langsam und gemütlich
   return a;
 }
 function dealerSay(i){
@@ -2384,7 +2387,7 @@ function diffInfo(o,n){
 }
 // Abgleich: was ist neu, was ist gleich, was unterscheidet sich von Altdaten (conf)
 function importPlan(nS){
-  const P={addDays:[],same:0,conf:[],addSeasons:[],addAppts:0,addLog:0,addNames:0,addMails:0,adoptCur:false,adoptCfg:false};
+  const P={addDays:[],same:0,conf:[],addSeasons:[],addAppts:0,addLog:0,addNames:0,addMails:0,adoptCur:false,adoptCfg:false,embed:[],miss:[]};
   (nS.days||[]).forEach(fd=>{
     const od=S.days.find(d=>d.id===fd.id||(fd.date&&d.date===fd.date));
     if(!od)P.addDays.push(fd);
@@ -2410,6 +2413,17 @@ function importPlan(nS){
   Object.entries(nS.emails||{}).forEach(([k,v])=>{const o=(S.emails||{})[k];
     if(v&&!o)P.addMails++;
     else if(v&&o&&v!==o)P.conf.push({kind:'mail',title:'E-Mail-Adresse von '+k,info:o+' → '+v,name:k,val:v})});
+  // Saison-Zuordnung: neue Spieltage, die nicht zur laufenden Saison gehören, werden nachgefragt
+  const dsid=nS.season&&nS.season.id!=null?nS.season.id:S.season.id;
+  P.newer=!!(nS.season&&P.addSeasons.some(x=>x.id===nS.season.id)&&nS.season.id>S.season.id&&!S.hands.length);
+  P.curId=P.newer?nS.season.id:S.season.id;P.curName=P.newer?nS.season.name:S.season.name;
+  const sname=id=>{const a=[...(nS.pastSeasons||[]),...(nS.season?[nS.season]:[]),S.season,...S.pastSeasons].find(x=>x.id===id);return a?a.name:'Saison '+id};
+  const grp=new Map();
+  P.addDays.forEach(fd=>{const sid=fd.season==null?dsid:fd.season;if(sid!==P.curId){if(!grp.has(sid))grp.set(sid,{sid,name:sname(sid),days:[]});grp.get(sid).days.push(fd)}});
+  P.embed=[...grp.values()];
+  // Kalender-Abgleich für den Stand nach dem Import
+  const ap=[...(S.appts||[])],ids=new Set(ap.map(a=>a.id));(nS.appts||[]).forEach(a=>{if(!ids.has(a.id))ap.push(a)});
+  P.miss=missingDays([...S.days,...P.addDays],P.adoptCur?nS:S,ap);
   return P;
 }
 function loadImport(text){
@@ -2435,6 +2449,8 @@ function loadImport(text){
   <label>Wird hinzugefügt</label>
   ${add.length?`<ul style="margin:4px 0;padding-left:20px">${add.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="muted">Nichts Neues in der Datei.</p>'}
   <p class="muted">${P.same} vorhandene(r) Spieltag(e) sind in der Datei identisch (nichts zu tun). Einstellungen und Einsatz dieser App bleiben unverändert.</p>
+  ${P.embed.length?`<div class="banner orange" style="margin:8px 0">❓ <b>Saison-Zuordnung:</b> Neue Spieltage gehören nicht zur laufenden Saison „${esc(P.curName)}“. Sollen sie dort eingebettet werden?</div>${P.embed.map((g,k)=>`<label class="chk"><input type="checkbox" id="impe${k}"> ${g.days.length} Spieltag(e) (${esc(g.days.slice(0,6).map(d=>fmtDate(d.date)).join(', '))}${g.days.length>6?' …':''}) aus der Saison „${esc(g.name)}“ in die laufende Saison „${esc(P.curName)}“ einbetten</label><div class="muted" style="margin:0 0 8px 28px">Ohne Häkchen bleiben sie in der Saison „${esc(g.name)}“ (wird bei Bedarf als frühere Saison angelegt).</div>`).join('')}`:''}
+  ${missHtml(P.miss,'nach dem Import')}
   ${P.conf.length?`<div class="banner orange" style="margin:8px 0">⚠ <b>Achtung:</b> ${P.conf.length} vorhandene(r) Eintrag/Einträge unterscheiden sich von der Datei. <b>Ohne Häkchen bleibt der aktuelle Stand erhalten.</b> Mit Häkchen wird er durch die Datei <b>ersetzt</b> (danach „↶ Rückgängig“ möglich).</div>
   ${P.conf.map((c,k)=>`<label class="chk"><input type="checkbox" id="impc${k}"> <b>${esc(c.title)}</b> durch die Datei ersetzen</label><div class="muted" style="margin:0 0 8px 28px">${esc(c.info)}</div>`).join('')}`:''}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn" id="impGo" onclick="applyImport()" ${nothing?'disabled':''}>✔ Zusammenführen</button><button class="btn sec" onclick="_pendingImport=null;_impPlan=null;openImport()">← Abbrechen</button></div>
@@ -2450,15 +2466,16 @@ function applyImport(){
   const nS0=_pendingImport,P=_impPlan;if(!nS0||!P)return;
   const nS=jcl(nS0);
   const yes=P.conf.map((c,k)=>{const e=document.getElementById('impc'+k);return !!(e&&e.checked)});
+  const embSet=new Set(P.embed.filter((g,k)=>{const e=document.getElementById('impe'+k);return !!(e&&e.checked)}).map(g=>g.sid)); // Saisons, deren neue Spieltage in die laufende Saison eingebettet werden
   try{
     const dsid=nS.season&&nS.season.id!=null?nS.season.id:S.season.id;
     // Saisons: eine neuere Saison der Datei wird zur aktuellen, wenn hier gerade kein Spieltag läuft
     const newer=!!(nS.season&&P.addSeasons.some(x=>x.id===nS.season.id)&&nS.season.id>S.season.id&&!S.hands.length);
-    P.addSeasons.forEach(x=>{if(newer&&x.id===nS.season.id)return;const y=jcl(x);if(!y.end)y.end=y.start||new Date().toISOString();S.pastSeasons.push(y)});
+    P.addSeasons.forEach(x=>{if(newer&&x.id===nS.season.id)return;if(embSet.has(x.id))return;const y=jcl(x);if(!y.end)y.end=y.start||new Date().toISOString();S.pastSeasons.push(y)});
     if(newer){S.pastSeasons.push({...S.season,end:new Date().toISOString()});S.season=jcl(nS.season);delete S.season.end}
     S.pastSeasons.sort((a,b)=>String(a.start).localeCompare(String(b.start)));
     // neue Spieltage
-    P.addDays.forEach(fd=>{const d=jcl(fd);if(d.season==null)d.season=dsid;S.days.push(d)});
+    P.addDays.forEach(fd=>{const d=jcl(fd);if(d.season==null)d.season=dsid;if(embSet.has(d.season))d.season=S.season.id;S.days.push(d)});
     // bestätigte Änderungen an Altdaten
     P.conf.forEach((c,k)=>{if(!yes[k])return;
       if(c.kind==='day'){const i=S.days.findIndex(d=>d.id===c.id);if(i>=0){const d=jcl(c.fd);if(d.season==null)d.season=S.days[i].season;S.days[i]=d}}
@@ -2478,7 +2495,7 @@ function applyImport(){
     S.settings={...DEF,...S.settings,...FIX};
     const n=P.addDays.length,r=yes.filter(Boolean).length;
     _pendingImport=null;_impPlan=null;
-    save();closeModal();render();toast('Zusammengeführt: '+n+' neue(r) Spieltag(e)'+(P.adoptCur?', laufender Spieltag':'')+(r?', '+r+' Änderung(en) übernommen':'')+' – „↶ Rückgängig“ nimmt es zurück',7000);
+    save();closeModal();render();toast('Zusammengeführt: '+n+' neue(r) Spieltag(e)'+(P.adoptCur?', laufender Spieltag':'')+(r?', '+r+' Änderung(en) übernommen':'')+(embSet.size?', eingebettet in „'+S.season.name+'“':'')+' – „↶ Rückgängig“ nimmt es zurück',7000);
   }catch(e){toast('Import fehlgeschlagen – nichts geändert ('+(e&&e.message||e)+')',6000)}
 }
 // Testdaten: index.html#demo62 füllt den laufenden Spieltag mit 62 zufälligen Spielen (ersetzt den laufenden Spieltag!)
@@ -2820,6 +2837,24 @@ function openApptLog(id){
   <div style="margin-top:12px"><button class="btn sec" onclick="openAppts()">← Zurück zu den Terminen</button></div>`);
 }
 const fdate=d=>pad2(d.getDate())+'.'+pad2(d.getMonth()+1)+'.'+d.getFullYear()+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());
+// Kalender-Abgleich: Skat-Termine (Titel/Notiz mit „Skat“ oder „Spieltag“, nicht vorläufig) der Vergangenheit ohne gespeicherten Spieltag
+const isSkatAppt=a=>/skat|spieltag/i.test((a.title||'')+' '+(a.notes||''));
+function missingDays(days,cur,appts){
+  const t=todayStr(),have=new Set();
+  (days||[]).forEach(d=>{const x=new Date(d.date);if(!isNaN(x))have.add(ymd(x))});
+  if(cur&&cur.hands&&cur.hands.length){const x=new Date(cur.dayDate||Date.now());if(!isNaN(x))have.add(ymd(x))}
+  if(!have.size)return [];
+  const first=[...have].sort()[0],all=new Map();
+  (appts||[]).filter(a=>isSkatAppt(a)&&!a.tentative).forEach(a=>occurrences(a).forEach(d=>{if(d<t&&d>=first&&!all.has(d))all.set(d,a.title||'Skat-Abend')}));
+  return [...all.keys()].sort().slice(-3).filter(d=>!have.has(d)).map(d=>({d,title:all.get(d)})); // die letzten 3 Skat-Termine vor heute
+}
+const missOkList=()=>{try{return JSON.parse(localStorage.getItem('skat-miss-ok')||'[]')}catch(e){return[]}};
+function missHtml(list,when,btn){
+  if(!list.length)return '';
+  return `<div class="banner orange" style="margin:8px 0">⚠ <b>${list.length>1?'Spieltage fehlen':'Spieltag fehlt'}${when?' '+when:''}:</b> ${list.map(m=>esc(dayLabel(m.d))+' ('+esc(m.title)+')').join(', ')} – im Kalender eingetragen, aber keine Daten gespeichert.${btn?' <button class="btn sec" style="margin-top:6px" onclick="missOk()">Hinweis ausblenden</button>':''}</div>`;
+}
+function missLine(){const ok=missOkList();return missHtml(missingDays(S.days,S,S.appts).filter(m=>!ok.includes(m.d)),'',true)}
+function missOk(){const l=missOkList();missingDays(S.days,S,S.appts).forEach(m=>{if(!l.includes(m.d))l.push(m.d)});try{localStorage.setItem('skat-miss-ok',JSON.stringify(l.slice(-60)))}catch(e){}toast('Hinweis ausgeblendet');render()}
 // nächster Termin für den Startbildschirm
 function nextApptLine(){
   const t=todayStr();let best=null;
@@ -2870,7 +2905,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.32.2',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
