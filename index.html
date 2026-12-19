@@ -107,22 +107,21 @@ tr.h1 th{top:var(--topH,0px)}
 tr.h2 th{top:calc(var(--topH,0px) + var(--h1H,0px));font-size:20px;font-weight:800;border-bottom:2px solid var(--accent)}
 tr.h2 th:nth-child(2){font-size:13px;font-weight:600;color:var(--mute)}
 tr.h1 th.deal{box-shadow:inset 0 0 0 3px #e11d1d}
-.dfig{display:block;margin:0 auto 1px;width:40px;height:36px;color:var(--ink);overflow:visible}
-@media(max-height:420px){.dfig,table.gt .dfig{position:absolute;right:3px;bottom:3px;margin:0;width:26px;height:24px}}
-.dfig .dc{fill:#fff;stroke:currentColor;stroke-width:1.2}
-.dfig .dar{transform-origin:22px 16px;animation:dealArm .9s ease-in-out infinite}
-.dfig .dfly{animation:dealFly .9s linear infinite;opacity:0}
-.dfig .sar{transform-origin:22px 16px;animation:shufArm .45s ease-in-out infinite alternate}
-.dfig .sar.r{animation-direction:alternate-reverse}
-.dfig .shl{animation:shufL .45s ease-in-out infinite alternate}
-.dfig .shr{animation:shufR .45s ease-in-out infinite alternate}
+.dfig{display:block;margin:0 auto 2px;width:58px;height:52px;color:var(--ink);overflow:visible}
+@media(max-height:420px){.dfig,table.gt .dfig{position:absolute;right:3px;bottom:3px;margin:0;width:36px;height:32px}}
+.dfig .eye{transform-box:fill-box;transform-origin:center;animation:dgBlink 4.2s infinite}
+.dfig .dar,.dfig .sar{transform-origin:52px 38px;animation:dealArm .9s ease-in-out infinite}
+.dfig .sar{animation:shufArm .45s ease-in-out infinite alternate}
+.dfig .sal{transform-origin:28px 38px;animation:shufArm .45s ease-in-out infinite alternate-reverse}
+.dfig .dfly{opacity:0;animation:dealFly .9s linear infinite}
+.dfig .dfly.d2{animation-delay:.45s}
 .dfig .shb{animation:shufB .45s ease-in-out infinite alternate}
-@keyframes dealArm{0%,100%{transform:rotate(-24deg)}45%{transform:rotate(12deg)}}
-@keyframes dealFly{0%,35%{transform:translate(0,0) rotate(0);opacity:0}45%{opacity:1}100%{transform:translate(12px,6px) rotate(45deg);opacity:0}}
+.dfig .shb.d2{animation-delay:.22s}
+@keyframes dgBlink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+@keyframes dealArm{0%,100%{transform:rotate(-16deg)}45%{transform:rotate(10deg)}}
+@keyframes dealFly{0%,35%{transform:translate(0,0) rotate(0);opacity:0}45%{opacity:1}100%{transform:translate(13px,9px) rotate(55deg);opacity:0}}
 @keyframes shufArm{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
-@keyframes shufL{from{transform:translate(0,2px)}to{transform:translate(5px,-3px)}}
-@keyframes shufR{from{transform:translate(0,-3px)}to{transform:translate(-5px,2px)}}
-@keyframes shufB{from{transform:translateY(1px)}to{transform:translateY(-5px)}}
+@keyframes shufB{from{transform:translateY(2px) rotate(-8deg);opacity:1}to{transform:translateY(-7px) rotate(8deg);opacity:.9}}
 tr.h1 th.pc.rk{padding-top:20px!important}
 .rnk{position:absolute;top:2px;left:3px;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:800;text-align:center;padding:0 4px;z-index:1}
 th .nm{font-weight:700}
@@ -217,7 +216,7 @@ textarea,input[type=time]{background:var(--card);color:var(--ink);border:1px sol
   .gls{gap:2px}.gl{width:17px;height:17px;line-height:17px;font-size:10px;border-radius:4px}.mlabel{flex-basis:100%;text-align:center} /* G R F in einer Zeile */
   table.gt tr.h2 th{font-size:17px}
   table.gt tr.h2 th:last-child{font-size:13px}
-  table.gt tr.h1 th.deal{box-shadow:inset 0 0 0 3px #e11d1d}.dfig{width:32px;height:29px}
+  table.gt tr.h1 th.deal{box-shadow:inset 0 0 0 3px #e11d1d}.dfig{width:46px;height:41px}
   table.gt th .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table.gt td,table.gt th{border-left:1px solid var(--line)}
   table.gt tr.row td:nth-child(1){display:none}
@@ -591,15 +590,38 @@ function setup(){
   ${(()=>{const nms=S.players.slice(0,n).map(x=>x.trim()),dup=nms.some((x,i)=>x&&nms.indexOf(x)!==i);return `${dup?'<p class="lost">Ein Name kommt doppelt vor.</p>':''}<button class="btn" ${dup?'disabled':''} onclick="startDay()">Spiel starten</button>`})()}
   </div>`;
 }
-// Männchen über dem Geber: teilt dauerhaft Karten aus; heißt der Geber Karsten, mischt es dauerhaft
+// Croupier über dem Geber: hinter einem Kartentisch, mit Gesicht, Händen und Karten. Er teilt dauerhaft aus; heißt der Geber Karsten, mischt er dauerhaft
 const isKarsten=i=>/^karsten(\s|$)/i.test(String(S.players[i]||'').trim());
 function dealerFig(i){
-  const body='<circle cx="22" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M22 12V26M22 26L16 37M22 26L28 37" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>';
-  const sh=isKarsten(i);
-  const arms=sh
-    ?'<g class="sar"><path d="M22 16L14 25" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><g class="sar r"><path d="M22 16L30 25" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><rect class="dc shl" x="9" y="22" width="7" height="5" rx="1"/><rect class="dc shr" x="28" y="22" width="7" height="5" rx="1"/><rect class="dc shb" x="19" y="20" width="5" height="6" rx="1"/>'
-    :'<path d="M22 16L13 23" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect class="dc" x="6" y="22" width="8" height="5" rx="1"/><g class="dar"><path d="M22 16L33 21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><rect class="dc dfly" x="33" y="18" width="4" height="6" rx="1"/>';
-  return `<svg class="dfig" viewBox="0 0 44 40" role="img" aria-label="${sh?'Geber mischt die Karten':'Geber teilt die Karten aus'}">${body}${arms}</svg>`;
+  const sh=isKarsten(i),SK='#f1c6a0',SKD='#d9a679',SL='#bd2a2f';
+  const back=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.2" fill="#fff" stroke="#8d8d8d" stroke-width=".4"/><rect x="${x+.9}" y="${y+.9}" width="${w-1.8}" height="${h-1.8}" rx=".8" fill="${SL}"/><path d="M${x+.9} ${y+.9}l${w-1.8} ${h-1.8}M${x+w-.9} ${y+.9}l${-(w-1.8)} ${h-1.8}" stroke="#fff" stroke-width=".35" opacity=".55"/>`;
+  const face=(x,y,r,c,rot)=>`<g transform="rotate(${rot} ${x+5} ${y+7})"><rect x="${x}" y="${y}" width="10" height="14" rx="1.4" fill="#fff" stroke="#777" stroke-width=".4"/><text x="${x+2}" y="${y+4.6}" font-size="4.2" font-weight="700" fill="${c}" font-family="Georgia,serif">${r}</text><text x="${x+5}" y="${y+11.2}" font-size="8" text-anchor="middle" fill="${c}" font-family="Segoe UI Symbol,Arial,sans-serif">${s_[r]}</text></g>`;
+  const s_={A:'♠',K:'♥',D:'♦'};
+  const arm=(d,hx,hy)=>`<path d="${d}" fill="none" stroke="#256d4c" stroke-width="7.5" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#2f8a60" stroke-width="5" stroke-linecap="round" opacity=".7"/><circle cx="${hx}" cy="${hy}" r="3.9" fill="${SK}" stroke="${SKD}" stroke-width=".5"/><ellipse cx="${hx+(hx>40?-2.6:2.6)}" cy="${hy-2.6}" rx="1.3" ry="2.1" fill="${SK}" stroke="${SKD}" stroke-width=".4"/>`;
+  let hands;
+  if(sh){ // Karsten: mischt (Riffle): zwei Kartenhälften, dazwischen springen Karten
+    hands=`<g class="sal">${back(25,49,10,7)}${arm('M28 38L33 53',33,53)}</g><g class="sar">${back(45,49,10,7)}${arm('M52 38L47 53',47,53)}</g>`
+      +`<g class="shb">${back(37.5,44,5,7)}</g><g class="shb d2">${back(37,44,5,7)}</g>`;
+  }else{ // sonst: teilt Karten aus
+    hands=`<g>${arm('M28 38L22 52',22,52)}</g>${back(12,50,10,7)}${back(12.6,48.8,10,7)}<g>${arm('M28 38L22 52',22,52)}</g>`
+      +`<g class="dar">${arm('M52 38L63 50',63,50)}</g><g class="dfly">${back(63,46,6,8.5)}</g><g class="dfly d2">${back(63,46,6,8.5)}</g>`;
+  }
+  return `<svg class="dfig" viewBox="0 0 80 72" role="img" aria-label="${sh?'Geber mischt die Karten':'Geber teilt die Karten aus'}">
+<defs><linearGradient id="dgSh" x1="0" x2="1"><stop offset="0" stop-color="#1f6d49"/><stop offset=".5" stop-color="#34936a"/><stop offset="1" stop-color="#1f6d49"/></linearGradient><radialGradient id="dgSk" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#f8d9bb"/><stop offset="1" stop-color="${SK}"/></radialGradient></defs>
+<path d="M22 60V45Q22 33 36 32H44Q58 33 58 45V60Z" fill="url(#dgSh)" stroke="#16513a" stroke-width=".6"/>
+<path d="M33 32L40 46L47 32Z" fill="#f6f3e8"/><path d="M40 35L33.5 32.5V38.5ZM40 35L46.5 32.5V38.5Z" fill="${SL}"/><circle cx="40" cy="35.2" r="1.7" fill="#8f1f23"/>
+<rect x="35.5" y="26" width="9" height="7" rx="2" fill="${SKD}"/>
+<circle cx="29.6" cy="19.5" r="2.4" fill="${SK}" stroke="${SKD}" stroke-width=".4"/><circle cx="50.4" cy="19.5" r="2.4" fill="${SK}" stroke="${SKD}" stroke-width=".4"/>
+<ellipse cx="40" cy="18.5" rx="10.5" ry="12.2" fill="url(#dgSk)" stroke="${SKD}" stroke-width=".5"/>
+<path d="M28.8 17Q28 5.5 40 5.8Q52 5.5 51.2 17Q49 10.8 40 10.6Q31 10.8 28.8 17Z" fill="#3b2a1d"/>
+<path d="M32.6 15.6Q35.2 14.2 37.6 15.4M42.4 15.4Q44.8 14.2 47.4 15.6" fill="none" stroke="#3b2a1d" stroke-width="1.1" stroke-linecap="round"/>
+<g class="eye"><ellipse cx="35.3" cy="19" rx="2.4" ry="1.9" fill="#fff"/><circle cx="35.6" cy="19.1" r="1.15" fill="#2a1a10"/><ellipse cx="44.7" cy="19" rx="2.4" ry="1.9" fill="#fff"/><circle cx="45" cy="19.1" r="1.15" fill="#2a1a10"/></g>
+<path d="M40 19.6Q41.9 23 40.2 24.3" fill="none" stroke="${SKD}" stroke-width="1" stroke-linecap="round"/>
+${sh?'<path d="M34.4 25.6Q40 32 45.6 25.6Z" fill="#fff" stroke="#8a3b2e" stroke-width=".9" stroke-linejoin="round"/>':'<path d="M35.4 26Q40 29.8 44.6 26" fill="none" stroke="#8a3b2e" stroke-width="1.2" stroke-linecap="round"/>'}
+${hands}
+<rect x="0" y="57" width="80" height="15" rx="3" fill="#1b5e3f" stroke="#0f3a28" stroke-width="1"/><path d="M3 59.4H77" stroke="#3f9a6f" stroke-width=".8" opacity=".7"/>
+${face(26,57,'A','#111',-14)}${face(35,56.5,'K',SL,0)}${face(44,57,'D',SL,14)}
+</svg>`;
 }
 function board(){
   const R=replay(),n=S.players.length,nn=R.N;
@@ -2825,7 +2847,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.32.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.32.1',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
