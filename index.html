@@ -117,6 +117,8 @@ tr.h1 th.deal{box-shadow:inset 0 0 0 3px #e11d1d}
 .dfig .dfly.d2{animation-delay:.45s}
 .dfig .shb{animation:shufB .45s ease-in-out infinite alternate}
 .dfig .shb.d2{animation-delay:.22s}
+.dfig .tc{opacity:0;animation:tcShow 3.6s step-end infinite}.dfig .tc.t2{animation-name:tcShow2}.dfig .tc.t3{animation-name:tcShow3}
+@keyframes tcShow{0%{opacity:0}25%,100%{opacity:1}}@keyframes tcShow2{0%,25%{opacity:0}50%,100%{opacity:1}}@keyframes tcShow3{0%,50%{opacity:0}75%,100%{opacity:1}}
 @keyframes dgBlink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
 @keyframes dealArm{0%,100%{transform:rotate(-16deg)}45%{transform:rotate(10deg)}}
 @keyframes dealFly{0%,35%{transform:translate(0,0) rotate(0);opacity:0}45%{opacity:1}100%{transform:translate(13px,9px) rotate(55deg);opacity:0}}
@@ -620,7 +622,7 @@ function dealerFig(i){
 ${sh?'<path d="M34.4 25.6Q40 32 45.6 25.6Z" fill="#fff" stroke="#8a3b2e" stroke-width=".9" stroke-linejoin="round"/>':'<path d="M35.4 26Q40 29.8 44.6 26" fill="none" stroke="#8a3b2e" stroke-width="1.2" stroke-linecap="round"/>'}
 ${hands}
 <rect x="0" y="57" width="80" height="15" rx="3" fill="#1b5e3f" stroke="#0f3a28" stroke-width="1"/><path d="M3 59.4H77" stroke="#3f9a6f" stroke-width=".8" opacity=".7"/>
-${face(26,57,'A','#111',-14)}${face(35,56.5,'K',SL,0)}${face(44,57,'D',SL,14)}
+${sh?'':`<g class="tc t1">${face(26,57,'A','#111',-14)}</g><g class="tc t2">${face(35,56.5,'K',SL,0)}</g><g class="tc t3">${face(44,57,'D',SL,14)}</g>`}
 </svg>`;
 }
 function board(){
@@ -1279,12 +1281,14 @@ async function micStart(){
   }
 }
 function spSettings(){
-  setTimeout(spMicState,0);setTimeout(micDevices,0);
+  setTimeout(voFill,500);setTimeout(spMicState,0);setTimeout(micDevices,0);
   const ua=navigator.userAgent.replace(/\s+/g,' ').slice(0,110);
   return `<label>🎤 Spracheingabe</label>
   <div style="margin:4px 0 8px"><button class="btn sec" id="vsOutBtn" onclick="vsToggleOut()">${vsVoiceOut()?'🔊 Sprachausgabe: an':'🔇 Sprachausgabe: aus (Pop-up statt Ansage)'}</button><div class="muted">Aus: Die App spricht nichts vor, sondern zeigt vor dem Speichern alle gehörten Angaben auf einen Blick in einem Pop-up (Ja/Nein per Sprache oder Tippen).</div></div>
   <label>🃏 Geber-Ansage</label>
   <div style="margin:4px 0 8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="dgBtn" onclick="dgToggle()">${dgLabel()}</button><button class="btn sec" onclick="dgTest()">▶ Probe anhören</button></div><div class="muted">Ein: Nach jedem abgeschlossenen Spieleintrag sagt die App „Geber ist …“ mit dem Namen des nächsten Gebers (bei Guido mit einem Spruch). Gilt nur für dieses Gerät.</div>
+  <label>🗣 Stimme (für alle Ansagen)</label>
+  <select id="voSel" onchange="voPick(this.value)">${voOptions()}</select><div class="muted">Die App wählt automatisch die natürlichste deutsche Stimme des Geräts. Am besten klingen in <b>Microsoft Edge</b> die Stimmen „… Online (Natural)“ (z. B. Katja, Conrad, Amala), auf dem <b>iPhone/iPad</b> „… (Verbessert)“ oder „(Premium)“ – laden unter Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch.</div>
   <label>Diagnose</label>
   <div class="prev" style="margin:4px 0;font-weight:400;font-size:13px">
   Spracherkennung im Browser: <b>${SP_SR?'vorhanden':'NICHT vorhanden'}</b>${androidApp()?' (Android-App: 🎤-Knopf wird ausgeblendet, bitte das Tastatur-Mikrofon nutzen)':''}<br>
@@ -1318,14 +1322,33 @@ const dgOn=()=>{try{return localStorage.getItem('skat-dealer-say')==='1'}catch(e
 const dgOk=()=>!!(window.speechSynthesis&&typeof SpeechSynthesisUtterance!=='undefined');
 const DG_GUIDO=['Schlafmütze!','Ja ja, schon wieder!','Guido, wach auf, du bist dran!','Mischen, nicht träumen!','Na, hoffentlich teilst du diesmal die richtigen Karten aus.','Und bitte nicht wieder alle Asse für dich behalten.','Auch das noch. Gleich nickt er wieder ein.','Zählen kannst du ja. Karten verteilen auch?','Guido, bitte nicht wieder einschlafen.','Na dann, viel Glück beim Mischen!'];
 let _dgLast=-1;
-function dgText(name){
-  let t='Geber ist '+name+'.';
-  if(/^guido(\s|$)/i.test(String(name).trim())){let k;do{k=Math.floor(Math.random()*DG_GUIDO.length)}while(k===_dgLast&&DG_GUIDO.length>1);_dgLast=k;t+=' '+DG_GUIDO[k]}
-  return t;
+// Stimme: bevorzugt die natürlichste deutsche Stimme des Geräts (Edge: „… Online (Natural)“, Apple: „Premium/Verbessert“, Chrome: „Google Deutsch“); frei wählbar in den Einstellungen
+let _voices=[];
+function spVoices(){try{_voices=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^de/i.test(v.lang))}catch(e){_voices=[]}return _voices}
+try{if(window.speechSynthesis&&speechSynthesis.addEventListener)speechSynthesis.addEventListener('voiceschanged',()=>{spVoices();voFill()})}catch(e){}
+const voScore=v=>{const n=v.name+' '+(v.voiceURI||'');let c=0;if(/natural|neural/i.test(n))c+=100;if(/premium|enhanced|erweitert|verbessert|siri/i.test(n))c+=70;if(/online/i.test(n))c+=40;if(/google/i.test(n))c+=30;if(/de[-_]DE/i.test(v.lang))c+=10;if(/compact|espeak|eloquence|novelty/i.test(n))c-=60;if(!v.localService)c+=5;return c};
+function spVoice(){
+  const vs=_voices.length?_voices:spVoices();if(!vs.length)return null;
+  let pick='';try{pick=localStorage.getItem('skat-voice-name')||''}catch(e){}
+  return (pick&&vs.find(v=>v.name===pick))||vs.slice().sort((a,b)=>voScore(b)-voScore(a))[0];
+}
+function spUtter(t,o){const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';const v=spVoice();if(v){u.voice=v;u.lang=v.lang||'de-DE'}u.rate=(o&&o.rate)||0.97;u.pitch=(o&&o.pitch)||1;return u}
+function voOptions(){
+  let pick='';try{pick=localStorage.getItem('skat-voice-name')||''}catch(e){}
+  const vs=spVoices().slice().sort((a,b)=>voScore(b)-voScore(a));
+  return '<option value="">Automatisch (beste Stimme: '+esc(vs[0]?vs[0].name:'keine gefunden')+')</option>'+vs.map(v=>`<option value="${esc(v.name)}" ${v.name===pick?'selected':''}>${esc(v.name)}</option>`).join('');
+}
+function voFill(){const e=document.getElementById('voSel');if(e)e.innerHTML=voOptions()}
+function voPick(n){try{localStorage.setItem('skat-voice-name',n)}catch(e){}dgTest()}
+// Teile der Ansage: Name ruhig, ein Spruch etwas lebhafter
+function dgParts(name){
+  const a=[{t:'Geber ist '+name+'.',o:{rate:.95}}];
+  if(/^guido(\s|$)/i.test(String(name).trim())){let k;do{k=Math.floor(Math.random()*DG_GUIDO.length)}while(k===_dgLast&&DG_GUIDO.length>1);_dgLast=k;a.push({t:DG_GUIDO[k],o:{rate:1.03,pitch:1.08}})}
+  return a;
 }
 function dealerSay(i){
   if(!dgOn()||!dgOk()||i==null||!S.players[i])return;
-  try{const u=new SpeechSynthesisUtterance(dgText(S.players[i]));u.lang='de-DE';speechSynthesis.speak(u)}catch(e){}
+  try{dgParts(S.players[i]).forEach(x=>speechSynthesis.speak(spUtter(x.t,x.o)))}catch(e){}
 }
 function dgLabel(){return dgOn()?'🔊 Geber-Ansage: an':'🔇 Geber-Ansage: aus'}
 function dgToggle(){
@@ -1340,7 +1363,7 @@ function dgToggle(){
 function dgTest(){
   if(!dgOk()){toast('Auf diesem Gerät ist keine Sprachausgabe verfügbar.',4000);return}
   const i=S.started&&S.players.length?Math.max(0,replay().dealer||0):0;
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(dgText(S.players[i]||'Guido'));u.lang='de-DE';speechSynthesis.speak(u);toast('Probe: '+u.text,4000)}catch(e){toast('Die Ansage konnte nicht gestartet werden.',4000)}
+  try{speechSynthesis.cancel();const ps=dgParts(S.players[i]||'Guido');ps.forEach(x=>speechSynthesis.speak(spUtter(x.t,x.o)));const v=spVoice();toast('Probe: '+ps.map(x=>x.t).join(' ')+(v?' ('+v.name+')':''),5000)}catch(e){toast('Die Ansage konnte nicht gestartet werden.',4000)}
 }
 function vsToggleOut(){const on=!vsVoiceOut();try{localStorage.setItem('skat-voice-out',on?'1':'0')}catch(e){}if(!on){try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}}const b=document.getElementById('vsOutBtn');if(b)b.textContent=on?'🔊 Sprachausgabe: an':'🔇 Sprachausgabe: aus (Pop-up statt Ansage)'}
 function vsSpeak(t,after){
@@ -1348,7 +1371,7 @@ function vsSpeak(t,after){
   if(!window.speechSynthesis||typeof SpeechSynthesisUtterance==='undefined'){if(after)after();return}
   try{
     speechSynthesis.cancel();
-    const u=new SpeechSynthesisUtterance(String(t).replace(/Grand/g,'Grang').replace(/Ouvert/g,'Uwär'));u.lang='de-DE'; // Aussprache: Grand = Grang, Ouvert = Uwär
+    const u=spUtter(String(t).replace(/Grand/g,'Grang').replace(/Ouvert/g,'Uwär')); // Aussprache: Grand = Grang, Ouvert = Uwär
     VS.speaking=true;if(VS.rec){try{VS.rec.abort()}catch(e){}}
     const done=()=>{VS.speaking=false;if(after)after();if(VS.on)setTimeout(vsListen,200)};
     u.onend=done;u.onerror=done;speechSynthesis.speak(u);
@@ -2847,7 +2870,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.32.1',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.32.2',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
