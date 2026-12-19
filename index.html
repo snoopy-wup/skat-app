@@ -106,7 +106,23 @@ tr.h1 th,tr.h2 th{position:sticky;background:var(--card);z-index:4}
 tr.h1 th{top:var(--topH,0px)}
 tr.h2 th{top:calc(var(--topH,0px) + var(--h1H,0px));font-size:20px;font-weight:800;border-bottom:2px solid var(--accent)}
 tr.h2 th:nth-child(2){font-size:13px;font-weight:600;color:var(--mute)}
-tr.h1 th.deal{box-shadow:inset 0 -3px 0 var(--accent)}
+tr.h1 th.deal{box-shadow:inset 0 0 0 3px #e11d1d}
+.dfig{display:block;margin:0 auto 1px;width:40px;height:36px;color:var(--ink);overflow:visible}
+@media(max-height:420px){.dfig,table.gt .dfig{position:absolute;right:3px;bottom:3px;margin:0;width:26px;height:24px}}
+.dfig .dc{fill:#fff;stroke:currentColor;stroke-width:1.2}
+.dfig .dar{transform-origin:22px 16px;animation:dealArm .9s ease-in-out infinite}
+.dfig .dfly{animation:dealFly .9s linear infinite;opacity:0}
+.dfig .sar{transform-origin:22px 16px;animation:shufArm .45s ease-in-out infinite alternate}
+.dfig .sar.r{animation-direction:alternate-reverse}
+.dfig .shl{animation:shufL .45s ease-in-out infinite alternate}
+.dfig .shr{animation:shufR .45s ease-in-out infinite alternate}
+.dfig .shb{animation:shufB .45s ease-in-out infinite alternate}
+@keyframes dealArm{0%,100%{transform:rotate(-24deg)}45%{transform:rotate(12deg)}}
+@keyframes dealFly{0%,35%{transform:translate(0,0) rotate(0);opacity:0}45%{opacity:1}100%{transform:translate(12px,6px) rotate(45deg);opacity:0}}
+@keyframes shufArm{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+@keyframes shufL{from{transform:translate(0,2px)}to{transform:translate(5px,-3px)}}
+@keyframes shufR{from{transform:translate(0,-3px)}to{transform:translate(-5px,2px)}}
+@keyframes shufB{from{transform:translateY(1px)}to{transform:translateY(-5px)}}
 tr.h1 th.pc.rk{padding-top:20px!important}
 .rnk{position:absolute;top:2px;left:3px;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:800;text-align:center;padding:0 4px;z-index:1}
 th .nm{font-weight:700}
@@ -201,7 +217,7 @@ textarea,input[type=time]{background:var(--card);color:var(--ink);border:1px sol
   .gls{gap:2px}.gl{width:17px;height:17px;line-height:17px;font-size:10px;border-radius:4px}.mlabel{flex-basis:100%;text-align:center} /* G R F in einer Zeile */
   table.gt tr.h2 th{font-size:17px}
   table.gt tr.h2 th:last-child{font-size:13px}
-  table.gt tr.h1 th.deal{box-shadow:inset 0 -3px 0 var(--accent)}
+  table.gt tr.h1 th.deal{box-shadow:inset 0 0 0 3px #e11d1d}.dfig{width:32px;height:29px}
   table.gt th .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table.gt td,table.gt th{border-left:1px solid var(--line)}
   table.gt tr.row td:nth-child(1){display:none}
@@ -575,6 +591,16 @@ function setup(){
   ${(()=>{const nms=S.players.slice(0,n).map(x=>x.trim()),dup=nms.some((x,i)=>x&&nms.indexOf(x)!==i);return `${dup?'<p class="lost">Ein Name kommt doppelt vor.</p>':''}<button class="btn" ${dup?'disabled':''} onclick="startDay()">Spiel starten</button>`})()}
   </div>`;
 }
+// Männchen über dem Geber: teilt dauerhaft Karten aus; heißt der Geber Karsten, mischt es dauerhaft
+const isKarsten=i=>/^karsten(\s|$)/i.test(String(S.players[i]||'').trim());
+function dealerFig(i){
+  const body='<circle cx="22" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M22 12V26M22 26L16 37M22 26L28 37" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>';
+  const sh=isKarsten(i);
+  const arms=sh
+    ?'<g class="sar"><path d="M22 16L14 25" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><g class="sar r"><path d="M22 16L30 25" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><rect class="dc shl" x="9" y="22" width="7" height="5" rx="1"/><rect class="dc shr" x="28" y="22" width="7" height="5" rx="1"/><rect class="dc shb" x="19" y="20" width="5" height="6" rx="1"/>'
+    :'<path d="M22 16L13 23" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect class="dc" x="6" y="22" width="8" height="5" rx="1"/><g class="dar"><path d="M22 16L33 21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></g><rect class="dc dfly" x="33" y="18" width="4" height="6" rx="1"/>';
+  return `<svg class="dfig" viewBox="0 0 44 40" role="img" aria-label="${sh?'Geber mischt die Karten':'Geber teilt die Karten aus'}">${body}${arms}</svg>`;
+}
 function board(){
   const R=replay(),n=S.players.length,nn=R.N;
   const all=[...Array(n).keys()];
@@ -585,7 +611,7 @@ function board(){
     if(!inGame&&R.pending.includes(i)){hh.push(`<th class="pc gone"><div class="nm">${nm(i)}</div><div class="tag">steigt nach der Runde ein</div></th>`);tt.push(`<th class="pc tot gone">–</th>`);return}
     if(!inGame){hh.push(`<th class="pc gone"><div class="nm">${nm(i)}</div><div class="tag">ging nach Spiel ${inf.leaveAt}${inf.proj!=null?' · Ende '+(R.totals[i]+inf.proj)+' ('+(inf.proj>=0?'+':'')+inf.proj+')':''}</div></th>`);tt.push(`<th class="pc tot gone">${R.totals[i]}</th>`);return}
     const gl=(R.rounds>0&&!R.done.some(d=>d.size>0))?'':[['grand','G','Grand'],['ramsch','R','Ramsch'],['farbe','F','Farbspiel']].map(([g,l,t])=>`<span class="gl ${R.done[i].has(g)?'red':'green'}" title="${t}: ${R.done[i].has(g)?'schon gespielt':'noch offen'}">${l}</span>`).join('');
-    hh.push(`<th class="pc ${isD?'deal':''}${anyDone?' rk':''}">${anyDone?`<span class="rnk" title="Aktuelle Platzierung">${rkOf[i]}</span>`:''}${gl?`<div class="gls"><span class="mlabel">MALENKO:</span>${gl}</div>`:''}<div class="nm">${nm(i)}</div><div class="tag">${isD?(nn===4?'Geber (setzt aus)':'Geber'):(inf.start!=null?'Start '+inf.start+' (Schnitt)':'')}</div></th>`);
+    hh.push(`<th class="pc ${isD?'deal':''}${anyDone?' rk':''}">${anyDone?`<span class="rnk" title="Aktuelle Platzierung">${rkOf[i]}</span>`:''}${gl?`<div class="gls"><span class="mlabel">MALENKO:</span>${gl}</div>`:''}${isD?dealerFig(i):''}<div class="nm">${nm(i)}</div><div class="tag">${isD?(nn===4?'Geber (setzt aus)':'Geber'):(inf.start!=null?'Start '+inf.start+' (Schnitt)':'')}</div></th>`);
     tt.push(`<th class="pc tot">${R.totals[i]}</th>`);
   });
   let ban='';
@@ -921,9 +947,11 @@ function saveHand(keepOpen){
   if(!h.open)delete h.open;
   const idx=editIdx==null?S.hands.length:editIdx;
   const was=editIdx!=null&&!!replay().rows[idx].c.newRound;
+  const sayDealer=!h.open&&(editIdx==null||!!S.hands[editIdx].open); // Spiel jetzt abgeschlossen: den nächsten Geber ansagen
   if(editIdx==null)S.hands.push(h);else S.hands[editIdx]=h;
   const R=replay(),c=R.rows[idx]&&R.rows[idx].c;
   save();closeModal();render();
+  if(sayDealer&&idx===S.hands.length-1)setTimeout(()=>dealerSay(R.dealer),500);
   if(c&&c.newRound&&!was)roundPopup(c,R,R.rows[idx]&&R.rows[idx].queuedRound);
 }
 // Hinweis: durch dieses Spiel ist eine neue Bock-/Ramschrunde entstanden - muss als gelesen bestätigt werden
@@ -1233,6 +1261,8 @@ function spSettings(){
   const ua=navigator.userAgent.replace(/\s+/g,' ').slice(0,110);
   return `<label>🎤 Spracheingabe</label>
   <div style="margin:4px 0 8px"><button class="btn sec" id="vsOutBtn" onclick="vsToggleOut()">${vsVoiceOut()?'🔊 Sprachausgabe: an':'🔇 Sprachausgabe: aus (Pop-up statt Ansage)'}</button><div class="muted">Aus: Die App spricht nichts vor, sondern zeigt vor dem Speichern alle gehörten Angaben auf einen Blick in einem Pop-up (Ja/Nein per Sprache oder Tippen).</div></div>
+  <label>🃏 Geber-Ansage</label>
+  <div style="margin:4px 0 8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="dgBtn" onclick="dgToggle()">${dgLabel()}</button><button class="btn sec" onclick="dgTest()">▶ Probe anhören</button></div><div class="muted">Ein: Nach jedem abgeschlossenen Spieleintrag sagt die App „Geber ist …“ mit dem Namen des nächsten Gebers (bei Guido mit einem Spruch). Gilt nur für dieses Gerät.</div>
   <label>Diagnose</label>
   <div class="prev" style="margin:4px 0;font-weight:400;font-size:13px">
   Spracherkennung im Browser: <b>${SP_SR?'vorhanden':'NICHT vorhanden'}</b>${androidApp()?' (Android-App: 🎤-Knopf wird ausgeblendet, bitte das Tastatur-Mikrofon nutzen)':''}<br>
@@ -1261,6 +1291,35 @@ function vsUI(){
   document.querySelectorAll('.vsmic').forEach(b=>{b.classList.toggle('bad',VS.on);b.textContent=VS.on?'⏹':'🎤'});
 }
 const vsVoiceOut=()=>{try{return localStorage.getItem('skat-voice-out')!=='0'}catch(e){return true}};
+// Geber-Ansage (nur dieses Gerät, Standard: aus): nach einem abgeschlossenen Spieleintrag „Geber ist <Name>“, bei Guido mit einem Spruch
+const dgOn=()=>{try{return localStorage.getItem('skat-dealer-say')==='1'}catch(e){return false}};
+const dgOk=()=>!!(window.speechSynthesis&&typeof SpeechSynthesisUtterance!=='undefined');
+const DG_GUIDO=['Schlafmütze!','Ja ja, schon wieder!','Guido, wach auf, du bist dran!','Mischen, nicht träumen!','Na, hoffentlich teilst du diesmal die richtigen Karten aus.','Und bitte nicht wieder alle Asse für dich behalten.','Auch das noch. Gleich nickt er wieder ein.','Zählen kannst du ja. Karten verteilen auch?','Guido, bitte nicht wieder einschlafen.','Na dann, viel Glück beim Mischen!'];
+let _dgLast=-1;
+function dgText(name){
+  let t='Geber ist '+name+'.';
+  if(/^guido(\s|$)/i.test(String(name).trim())){let k;do{k=Math.floor(Math.random()*DG_GUIDO.length)}while(k===_dgLast&&DG_GUIDO.length>1);_dgLast=k;t+=' '+DG_GUIDO[k]}
+  return t;
+}
+function dealerSay(i){
+  if(!dgOn()||!dgOk()||i==null||!S.players[i])return;
+  try{const u=new SpeechSynthesisUtterance(dgText(S.players[i]));u.lang='de-DE';speechSynthesis.speak(u)}catch(e){}
+}
+function dgLabel(){return dgOn()?'🔊 Geber-Ansage: an':'🔇 Geber-Ansage: aus'}
+function dgToggle(){
+  const on=!dgOn();
+  if(on&&!dgOk()){toast('Auf diesem Gerät ist keine Sprachausgabe verfügbar – die Geber-Ansage bleibt aus.',5000);return}
+  try{localStorage.setItem('skat-dealer-say',on?'1':'0')}catch(e){}
+  if(!on){try{speechSynthesis.cancel()}catch(e){}}
+  const b=document.getElementById('dgBtn');if(b)b.textContent=dgLabel();
+  toast(on?'Geber-Ansage eingeschaltet':'Geber-Ansage ausgeschaltet');
+  if(on)dgTest();
+}
+function dgTest(){
+  if(!dgOk()){toast('Auf diesem Gerät ist keine Sprachausgabe verfügbar.',4000);return}
+  const i=S.started&&S.players.length?Math.max(0,replay().dealer||0):0;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(dgText(S.players[i]||'Guido'));u.lang='de-DE';speechSynthesis.speak(u);toast('Probe: '+u.text,4000)}catch(e){toast('Die Ansage konnte nicht gestartet werden.',4000)}
+}
 function vsToggleOut(){const on=!vsVoiceOut();try{localStorage.setItem('skat-voice-out',on?'1':'0')}catch(e){}if(!on){try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}}const b=document.getElementById('vsOutBtn');if(b)b.textContent=on?'🔊 Sprachausgabe: an':'🔇 Sprachausgabe: aus (Pop-up statt Ansage)'}
 function vsSpeak(t,after){
   if(!vsVoiceOut()){if(after)after();return} // Sprachausgabe aus: nichts sprechen, die Angaben erscheinen im Pop-up
@@ -2228,7 +2287,7 @@ function openImport(){
   if(A&&A.listBackups){try{_bk=JSON.parse(A.listBackups())}catch(e){_bk=[]}}
   const fmt=n=>n>1024?Math.round(n/1024)+' KB':n+' B';
   showSheet(`<h1>Daten importieren</h1>
-  <p class="muted">Ersetzt <b>alle</b> Daten dieser App durch den Inhalt einer Skat-Datei (.json). Sichere vorher mit „Export / Senden“.</p>
+  <p class="muted"><b>Führt</b> den Inhalt einer Skat-Datei (.json) mit den vorhandenen Daten <b>zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei vorhandenen Daten etwas geändert, wirst du gewarnt und bestätigst das einzeln (pro Spieltag). Sichere vorher mit „Export / Senden“.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn sec" onclick="closeModal()">← Zurück</button>${!A&&typeof window.showOpenFilePicker!=='function'?`<label class="btn" style="cursor:pointer">📂 Datei wählen …<input type="file" accept=".json,application/json,text/plain" style="display:none" onchange="importFile(this)"></label>`:`<button class="btn" onclick="importData()">📂 ${A?'Dateiauswahl des Geräts':'Datei wählen'} …</button>`}${A?'<button class="btn sec" onclick="pickDir()">📁 Ordner wählen …</button>':''}</div>
   ${A?(_bk.length?`<label>Gesicherte Dateien ${folderLabel()?'im Ordner „'+esc(folderLabel())+'“':'in Downloads/SkatLog'} (antippen zum Laden)</label>`+_bk.map((f,i)=>`<div class="hit" onclick="importBackup(${i})"><b>${esc(f.name)}</b> <span class="muted">· ${fmt(f.size)}${f.date?' · '+esc(f.date):''}</span></div>`).join(''):`<p class="muted">${folderLabel()?'Im Ordner „'+esc(folderLabel())+'“ liegen keine .json-Dateien.':'Im Standardordner liegen noch keine gesicherten Dateien.'} Wähle über „📁 Ordner wählen“ den Ordner mit deinen Sicherungen.</p>`):''}
   <details style="margin-top:8px"><summary>Ohne Dateiauswahl: Inhalt einfügen</summary>
@@ -2264,33 +2323,118 @@ function importFile(inp){
   r.onerror=()=>toast('Datei konnte nicht gelesen werden');
   r.readAsText(f);
 }
-// Import ersetzt ALLES: erst prüfen, dann Warnung mit Bestätigung (Häkchen + Knopf), erst danach wird übernommen
-let _pendingImport=null;
+// Import = Zusammenführen: Neues wird ergänzt, Änderungen an vorhandenen Daten werden einzeln (pro Spieltag, Termin …) bestätigt
+let _pendingImport=null,_impPlan=null;
+const stab=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((r,x)=>(r[x]=v[x],r),{}):v);
+const sameJ=(a,b)=>stab(a)===stab(b);
+const jcl=o=>JSON.parse(JSON.stringify(o));
+const curPart=x=>({players:x.players,hands:x.hands,events:x.events||[],startDealer:x.startDealer,startRounds:x.startRounds==null?null:x.startRounds,malQueue:x.malQueue==null?null:x.malQueue,n:x.n,dayDate:x.dayDate==null?null:x.dayDate});
+function diffInfo(o,n){
+  const a=o.hands||[],b=n.hands||[],m=Math.max(a.length,b.length);let dif=0;for(let i=0;i<m;i++)if(!sameJ(a[i],b[i]))dif++;
+  const t=['hier '+a.length+' Spiele, Datei '+b.length+' Spiele'];
+  if(dif)t.push(dif+' Spiel'+(dif>1?'e':'')+' unterschiedlich');
+  if(!sameJ(o.players,n.players))t.push('Spieler: '+(o.players||[]).join(', ')+' ↔ '+(n.players||[]).join(', '));
+  if(!dif&&sameJ(o.players,n.players))t.push('nur Nebenangaben (z. B. Einsatz, Einstellungen) unterschiedlich');
+  return t.join(' · ');
+}
+// Abgleich: was ist neu, was ist gleich, was unterscheidet sich von Altdaten (conf)
+function importPlan(nS){
+  const P={addDays:[],same:0,conf:[],addSeasons:[],addAppts:0,addLog:0,addNames:0,addMails:0,adoptCur:false,adoptCfg:false};
+  (nS.days||[]).forEach(fd=>{
+    const od=S.days.find(d=>d.id===fd.id||(fd.date&&d.date===fd.date));
+    if(!od)P.addDays.push(fd);
+    else if(sameJ(od,{...fd,season:fd.season==null?od.season:fd.season}))P.same++;
+    else P.conf.push({kind:'day',title:'Spieltag '+fmtDate(fd.date),info:diffInfo(od,fd),id:od.id,fd});
+  });
+  const have=new Set([S.season.id,...S.pastSeasons.map(x=>x.id)]);
+  [...(nS.pastSeasons||[]),...(nS.season?[nS.season]:[])].forEach(x=>{
+    if(have.has(x.id)){const o=S.season.id===x.id?S.season:S.pastSeasons.find(y=>y.id===x.id);if(o&&o.name!==x.name)P.conf.push({kind:'season',title:'Saison „'+o.name+'“',info:'Name in der Datei: „'+x.name+'“',sid:x.id,name:x.name})}
+    else P.addSeasons.push(x);
+  });
+  const fh=(nS.hands||[]).length;
+  if(fh&&!S.hands.length)P.adoptCur=true;
+  else if(fh&&!sameJ(curPart(S),curPart(nS)))P.conf.push({kind:'cur',title:'Laufender Spieltag',info:diffInfo(S,nS)});
+  if(!S.started&&nS.started&&!fh&&!S.hands.length)P.adoptCfg=true;
+  const oa=new Map((S.appts||[]).map(a=>[a.id,a]));
+  (nS.appts||[]).forEach(a=>{const o=oa.get(a.id);
+    if(!o)P.addAppts++;
+    else if(!sameJ(o,a))P.conf.push({kind:'appt',title:'Termin „'+(o.title||'')+'“ ('+(o.date||'')+')',info:apptDiff(o,a).map(c=>c.f+': '+c.from+' → '+c.to).join(' · ')||'Nebenangaben unterschiedlich',aid:a.id,a})});
+  const lk=new Set((S.apptLog||[]).map(l=>l.t+'|'+l.id+'|'+l.a));
+  P.addLog=(nS.apptLog||[]).filter(l=>!lk.has(l.t+'|'+l.id+'|'+l.a)).length;
+  P.addNames=(nS.nameList||[]).filter(x=>!(S.nameList||[]).includes(x)).length;
+  Object.entries(nS.emails||{}).forEach(([k,v])=>{const o=(S.emails||{})[k];
+    if(v&&!o)P.addMails++;
+    else if(v&&o&&v!==o)P.conf.push({kind:'mail',title:'E-Mail-Adresse von '+k,info:o+' → '+v,name:k,val:v})});
+  return P;
+}
 function loadImport(text){
   let nS;
   try{
     nS=JSON.parse(text);
     if(!nS||!Array.isArray(nS.players)||!Array.isArray(nS.hands))throw new Error('format');
   }catch(e){toast('Datei ungültig – nichts geändert');return}
-  _pendingImport=nS;
-  const sum=s=>`${(s.days||[]).length} abgeschlossene Spieltage in ${(s.pastSeasons||[]).length+1} Saison(s)${s.hands.length?', laufender Spieltag mit '+s.hands.length+' Spielen':''}, ${(s.appts||[]).length} Termine (${(s.apptLog||[]).length} Verlaufseinträge)`;
-  showSheet(`<h1>⚠ Achtung: Alles wird ersetzt</h1>
-  <div class="banner orange" style="margin:8px 0">Beim Import werden <b>alle aktuellen Daten gelöscht und durch den Inhalt der Datei ersetzt</b>: Spieltage, Saisons, laufender Spieltag, Termine mit Verlauf und Einstellungen.</div>
-  <table style="margin:6px 0"><tbody><tr><td>Jetzt in der App</td><td>${sum(S)}</td></tr><tr><td>Neu aus der Datei</td><td><b>${sum(nS)}</b></td></tr></tbody></table>
-  <label class="chk"><input type="checkbox" id="impOk" onchange="document.getElementById('impGo').disabled=!this.checked"> Ja, ich habe verstanden: alle aktuellen Daten werden ersetzt.</label>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn bad" id="impGo" disabled onclick="applyImport()">Alles ersetzen</button><button class="btn sec" onclick="_pendingImport=null;openImport()">← Abbrechen</button></div>
-  <p class="muted">Danach lässt sich der Import mit „↶ Rückgängig“ zurücknehmen, solange die App offen bleibt. Sicherer: vorher mit „Export / Senden“ sichern.</p>`);
+  const P=importPlan(nS);_pendingImport=nS;_impPlan=P;
+  const add=[
+    P.addDays.length&&P.addDays.length+' neue(r) Spieltag(e)',
+    P.adoptCur&&'laufender Spieltag mit '+nS.hands.length+' Spielen',
+    P.addSeasons.length&&P.addSeasons.length+' neue Saison(s)',
+    P.addAppts&&P.addAppts+' neue(r) Termin(e)',
+    P.addLog&&P.addLog+' Verlaufseintrag/-einträge der Termine',
+    P.addNames&&P.addNames+' neue(r) Name(n) in der Namensliste',
+    P.addMails&&P.addMails+' neue E-Mail-Adresse(n)',
+    P.adoptCfg&&'Spieler und Einstellungen des Spieltags'
+  ].filter(Boolean);
+  const nothing=!add.length&&!P.conf.length;
+  showSheet(`<h1>Daten zusammenführen</h1>
+  <p class="muted">Die Datei wird mit den vorhandenen Daten abgeglichen. Neues wird <b>hinzugefügt</b>, vorhandene Daten bleiben <b>unverändert</b> – außer du bestätigst unten ausdrücklich eine Änderung.</p>
+  <label>Wird hinzugefügt</label>
+  ${add.length?`<ul style="margin:4px 0;padding-left:20px">${add.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="muted">Nichts Neues in der Datei.</p>'}
+  <p class="muted">${P.same} vorhandene(r) Spieltag(e) sind in der Datei identisch (nichts zu tun). Einstellungen und Einsatz dieser App bleiben unverändert.</p>
+  ${P.conf.length?`<div class="banner orange" style="margin:8px 0">⚠ <b>Achtung:</b> ${P.conf.length} vorhandene(r) Eintrag/Einträge unterscheiden sich von der Datei. <b>Ohne Häkchen bleibt der aktuelle Stand erhalten.</b> Mit Häkchen wird er durch die Datei <b>ersetzt</b> (danach „↶ Rückgängig“ möglich).</div>
+  ${P.conf.map((c,k)=>`<label class="chk"><input type="checkbox" id="impc${k}"> <b>${esc(c.title)}</b> durch die Datei ersetzen</label><div class="muted" style="margin:0 0 8px 28px">${esc(c.info)}</div>`).join('')}`:''}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn" id="impGo" onclick="applyImport()" ${nothing?'disabled':''}>✔ Zusammenführen</button><button class="btn sec" onclick="_pendingImport=null;_impPlan=null;openImport()">← Abbrechen</button></div>
+  <p class="muted">Sicherer: vorher mit „Export / Senden“ sichern.</p>`);
+}
+// laufenden Spieltag aus der Datei übernehmen
+function adoptCur(n){
+  S.started=n.started!==false;S.n=n.n||S.n;S.players=jcl(n.players);padPlayers();S.hands=jcl(n.hands||[]);S.events=jcl(n.events||[]);
+  S.startDealer=n.startDealer||0;S.startRounds=n.startRounds==null?null:n.startRounds;S.malQueue=n.malQueue==null?null:n.malQueue;S.dayDate=n.dayDate==null?null:n.dayDate;
+  if(n.settings)S.settings={...DEF,...n.settings,...FIX};
 }
 function applyImport(){
-  const nS=_pendingImport;if(!nS)return;
+  const nS0=_pendingImport,P=_impPlan;if(!nS0||!P)return;
+  const nS=jcl(nS0);
+  const yes=P.conf.map((c,k)=>{const e=document.getElementById('impc'+k);return !!(e&&e.checked)});
   try{
-    const oldEmails=S.emails||{};
-    S=nS;S.settings={...DEF,...S.settings,...FIX};S.events=S.events||[];S.days=S.days||[];S.stake=S.stake||{base:25,per100:0.5};
-    S.season=S.season||{id:1,name:'Saison 1',start:new Date().toISOString()};S.pastSeasons=S.pastSeasons||[];
-    S.days.forEach(d=>{if(d.season==null)d.season=S.season.id});S.nameList=S.nameList||[...NAMES];S.emails=(S.emails&&Object.keys(S.emails).length)?S.emails:oldEmails;apptEnsure(); // Adressen aus der Datei, sonst die bisherigen behalten
-    _pendingImport=null;
-    save();closeModal();render();toast('Daten importiert – „↶ Rückgängig“ nimmt es zurück',6000);
-  }catch(e){toast('Datei ungültig – nichts geändert')}
+    const dsid=nS.season&&nS.season.id!=null?nS.season.id:S.season.id;
+    // Saisons: eine neuere Saison der Datei wird zur aktuellen, wenn hier gerade kein Spieltag läuft
+    const newer=!!(nS.season&&P.addSeasons.some(x=>x.id===nS.season.id)&&nS.season.id>S.season.id&&!S.hands.length);
+    P.addSeasons.forEach(x=>{if(newer&&x.id===nS.season.id)return;const y=jcl(x);if(!y.end)y.end=y.start||new Date().toISOString();S.pastSeasons.push(y)});
+    if(newer){S.pastSeasons.push({...S.season,end:new Date().toISOString()});S.season=jcl(nS.season);delete S.season.end}
+    S.pastSeasons.sort((a,b)=>String(a.start).localeCompare(String(b.start)));
+    // neue Spieltage
+    P.addDays.forEach(fd=>{const d=jcl(fd);if(d.season==null)d.season=dsid;S.days.push(d)});
+    // bestätigte Änderungen an Altdaten
+    P.conf.forEach((c,k)=>{if(!yes[k])return;
+      if(c.kind==='day'){const i=S.days.findIndex(d=>d.id===c.id);if(i>=0){const d=jcl(c.fd);if(d.season==null)d.season=S.days[i].season;S.days[i]=d}}
+      else if(c.kind==='season'){const o=S.season.id===c.sid?S.season:S.pastSeasons.find(y=>y.id===c.sid);if(o)o.name=c.name}
+      else if(c.kind==='appt'){const i=S.appts.findIndex(a=>a.id===c.aid);if(i>=0)S.appts[i]=jcl(c.a)}
+      else if(c.kind==='mail'){S.emails[c.name]=c.val}
+      else if(c.kind==='cur'){adoptCur(nS)}
+    });
+    if(P.adoptCur||P.adoptCfg)adoptCur(nS);
+    S.days.sort((a,b)=>new Date(a.date)-new Date(b.date));
+    // Namen, Adressen, Termine und Verlauf: nur ergänzen
+    S.nameList=S.nameList||[...NAMES];(nS.nameList||[]).forEach(x=>{if(!S.nameList.includes(x))S.nameList.push(x)});
+    S.emails=S.emails||{};Object.entries(nS.emails||{}).forEach(([k,v])=>{if(v&&!S.emails[k])S.emails[k]=v});
+    apptEnsure();const ids=new Set(S.appts.map(a=>a.id));(nS.appts||[]).forEach(a=>{if(!ids.has(a.id))S.appts.push(jcl(a))});
+    const lk=new Set(S.apptLog.map(l=>l.t+'|'+l.id+'|'+l.a));(nS.apptLog||[]).forEach(l=>{if(!lk.has(l.t+'|'+l.id+'|'+l.a))S.apptLog.push(jcl(l))});
+    S.apptLog.sort((a,b)=>String(a.t).localeCompare(String(b.t)));
+    S.settings={...DEF,...S.settings,...FIX};
+    const n=P.addDays.length,r=yes.filter(Boolean).length;
+    _pendingImport=null;_impPlan=null;
+    save();closeModal();render();toast('Zusammengeführt: '+n+' neue(r) Spieltag(e)'+(P.adoptCur?', laufender Spieltag':'')+(r?', '+r+' Änderung(en) übernommen':'')+' – „↶ Rückgängig“ nimmt es zurück',7000);
+  }catch(e){toast('Import fehlgeschlagen – nichts geändert ('+(e&&e.message||e)+')',6000)}
 }
 // Testdaten: index.html#demo62 füllt den laufenden Spieltag mit 62 zufälligen Spielen (ersetzt den laufenden Spieltag!)
 function fillDemo(count,np,silent){
@@ -2681,7 +2825,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.31.3',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-16';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.32.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -2756,7 +2900,7 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <li><b>Ändern, verschieben, löschen:</b> jederzeit. Jede Änderung steht im <b>🕘 Verlauf</b> (mit altem und neuem Wert, z. B. altes Datum → neues Datum). Gelöschte Termine bleiben dort nachlesbar. Der Verlauf lässt sich nicht löschen.</li>
 <li><b>In den Kalender übernehmen:</b> erzeugt eine .ics-Datei. Android: öffnet die Kalender-App. iPhone/iPad: Datei antippen, „Zum Kalender hinzufügen“. Windows: Datei doppelklicken (Outlook/Kalender). „Einladung senden“ verschickt die Datei samt Text (z. B. WhatsApp). Nach einer Änderung die Datei erneut öffnen: der Kalender aktualisiert den vorhandenen Eintrag.</li>
 <li>Termine und Verlauf sind Teil von Export und Import.</li><li><b>WhatsApp:</b> „💬 An WhatsApp senden“ (bei Spieltag beenden, Export und Termin) arbeitet in zwei Schritten: ① die Nachricht (Zahlungen bzw. Einladung) als Text, ② die Datei (Daten bzw. .ics) in denselben Chat.</li></ul>`},
-{id:'spieler',t:'Spieler, Geber, Reihenfolge',h:`<p>3 oder 4 Spieler. Bei 4 Spielern setzt der Geber aus. Der erste eingetragene Spieler gibt zuerst, danach reihum. Ein dicker Strich in der Spielübersicht zeigt, wo der 1. Geber wieder beginnt.</p>`},
+{id:'spieler',t:'Spieler, Geber, Reihenfolge',h:`<p>3 oder 4 Spieler. Bei 4 Spielern setzt der Geber aus. Der erste eingetragene Spieler gibt zuerst, danach reihum. Ein dicker Strich in der Spielübersicht zeigt, wo der 1. Geber wieder beginnt. Der aktuelle Geber hat einen roten Rahmen und ein Männchen, das Karten austeilt (bei Karsten mischt es). In den Einstellungen kann die <b>Geber-Ansage</b> eingeschaltet werden: Nach jedem abgeschlossenen Spiel sagt die App „Geber ist …“.</p>`},
 {id:'spielarten',t:'Spielarten und Grundwerte',h:`<table><thead><tr><th>Spiel</th><th>Grundwert</th></tr></thead><tbody>
 <tr><td>Karo</td><td>9</td></tr><tr><td>Herz</td><td>10</td></tr><tr><td>Pik</td><td>11</td></tr><tr><td>Kreuz</td><td>12</td></tr><tr><td>Grand</td><td>24</td></tr><tr><td>Grand Ouvert</td><td>36</td></tr>
 <tr><td>Null</td><td>23</td></tr><tr><td>Null Hand</td><td>35</td></tr><tr><td>Null Ouvert</td><td>46</td></tr><tr><td>Null Ouvert Hand</td><td>59</td></tr></tbody></table>
@@ -2839,7 +2983,7 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <li>Die <b>Statistik</b> zeigt je Spieler: Spiele, Gewinnquote, Grand/Farbe/Null, Ramsch, Buben, Ansagen, Malenko, Geld. Wählbar für einen Spieltag, eine Saison oder alle.</li></ul>`},
 {id:'daten',t:'Daten sichern, senden, rückgängig',h:`<ul><li>Alle Daten liegen lokal im Browser. Sichere sie regelmäßig über <b>Export / Senden</b>: <b>An WhatsApp senden (Text + Datei)</b> oder <b>Per E-Mail senden</b> (neue E-Mail an alle Empfänger aus den Einstellungen, mit Ergebnis-Text und Datei im Anhang). Die Datei enthält alle Daten, auch die E-Mail-Adressen.</li>
 <li><b>🏠</b> oben links führt auf jeder Seite zum Startbildschirm.</li>
-<li><b>Import</b> lädt eine gespeicherte Datei und ersetzt die aktuellen Daten.</li>
+<li><b>Import</b> lädt eine gespeicherte Datei und <b>führt sie mit den vorhandenen Daten zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei einem vorhandenen Spieltag etwas anders, wirst du gewarnt und bestätigst jeden Spieltag einzeln (ohne Häkchen bleibt er unverändert).</li>
 <li><b>↶ Rückgängig</b> gilt, solange die Seite offen ist.</li></ul>`}
 ];
 // Hilfe in 7 Hauptabschnitten: 1 Betriebssysteme, 2 Installation und Updates, 3 Grundeinstellungen, 4 Wo die Daten liegen, 5 E-Mail-Programm, 6 Bedienung, 7 Skatregeln
