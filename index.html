@@ -1665,7 +1665,7 @@ function reopenLastDay(){
   const d=reopenable();
   if(!d){toast(S.started&&S.hands.length?'Es läuft schon ein Spieltag – erst abschließen oder beenden.':'Kein abgeschlossener Spieltag mit Einzelspielen vorhanden.',5000);return}
   closeModal();
-  ask(`Letzten Spieltag wieder laufend setzen?<br><small>${esc(fmtDate(d.date))} · ${esc(seasonName(d.season??S.season.id))} · ${d.hands.length} Spiele. Er verschwindet aus den abgeschlossenen Spieltagen, bis du ihn erneut abschließt (er behält sein altes Datum). Mit „↶ Rückgängig“ lässt es sich zurücknehmen.</small>`,'Ja, wieder laufend setzen',doReopenLastDay);
+  ask(`Letzten Spieltag wieder laufend setzen?<br><small>${esc(fmtDate(d.date))} · ${esc(seasonName(d.season??S.season.id))} · ${d.hands.length} Spiele. Er verschwindet aus den abgeschlossenen Spieltagen, bis du ihn erneut abschließt (er behält sein altes Datum, beim Abschließen kannst du ein anderes wählen). Mit „↶ Rückgängig“ lässt es sich zurücknehmen.</small>`,'Ja, wieder laufend setzen',doReopenLastDay);
 }
 function doReopenLastDay(){
   const d=reopenable();if(!d)return;
@@ -1677,6 +1677,7 @@ function doReopenLastDay(){
   save();HOME=false;render();toast('Spieltag läuft wieder – „↶ Rückgängig“ nimmt es zurück',6000);
 }
 function closeDay(){
+  setTimeout(()=>dayDateWarn('dayDateIn','dayDateMsg'),0);
   const open=S.hands.filter(h=>h.open).length,done=savableHands();
   const del=`<button class="btn bad" onclick="confirmDeleteDay()">🗑 Spieltag löschen</button>`;
   if(!done.length){
@@ -1687,6 +1688,9 @@ function closeDay(){
   const rows=ent.map(e=>`<tr><td>${esc(e.name)}${e.ghost?' <span class="muted">(abwesend – Schnitt)</span>':''}</td><td class="pc">${e.end}</td><td class="pc">${eur(e.pay.euro)}</td><td class="pc">${eur(+S.stake.base||0)}</td><td class="pc"><b>${eur(e.pay.total)}</b></td></tr>`).join('');
   const tot=ent.reduce((s,e)=>s+e.pay.total,0);
   showSheet(`<h1>Spieltag beenden</h1><p class="muted">${esc(S.season.name)} · ${done.length} Spiele</p>${open?`<div class="banner orange">Ein Spiel ohne Ergebnis wird beim Speichern nicht mitgenommen.</div>`:''}<div class="scroll"><table><thead><tr><th>Spieler</th><th class="pc">Punkte</th><th class="pc">Punktwert (${eur(+S.stake.per100)}/100, aufgerundet)</th><th class="pc">Grundeinsatz</th><th class="pc">Zu zahlen</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="4">Gesamtsumme aller Zahlungen</th><th class="pc">${eur(tot)}</th></tr></tfoot></table></div>
+  <label>Datum des Spieltags</label>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="date" id="dayDateIn" value="${ymd(new Date(S.dayDate||Date.now()))}" max="${ymd(new Date())}" onchange="dayDateWarn('dayDateIn','dayDateMsg')" style="max-width:200px"><span id="dayDateMsg" class="muted"></span></div>
+  <div class="muted" style="margin-bottom:8px">Der Spieltag wird unter diesem Datum abgelegt. Vorgabe: heute, bei einem wieder geöffneten Spieltag sein altes Datum. Du kannst jedes Datum bis heute wählen.</div>
   <p class="muted">Speichern legt den Spieltag in der Gesamtansicht ab, danach beginnt ein neuer Spieltag. Löschen verwirft ihn ohne Spuren (danach noch eine Rückfrage).</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="saveDay" onclick="doCloseDay()">💾 Speichern</button><button class="btn" onclick="doCloseDay('wa')">💬 Speichern und an WhatsApp senden</button><button class="btn sec" onclick="doCloseDay(true)">💾 Speichern und senden an …</button>${del}<button class="btn sec" onclick="closeModal()">Abbrechen</button></div>
   <p class="muted">„Senden an …“ öffnet das Teilen-Menü des Geräts, dort wählst du z. B. die WhatsApp-Gruppe. Gesendet werden das Ergebnis als Text und eine Datei mit allen Daten (alle Saisons und Spiele).</p>`);
@@ -1695,11 +1699,24 @@ function confirmDeleteDay(){
   ask('Wirklich löschen? Der Spieltag wird endgültig verworfen und nicht gespeichert.','Ja, endgültig löschen',doDeleteDay);
 }
 function doDeleteDay(){resetDay();save();closeModal();HOME=true;render()}
+// Datum (JJJJ-MM-TT) → ISO-Zeit; heute behält die Uhrzeit, sonst 12 Uhr (kein Datumssprung durch die Zeitzone)
+function dateIso(v){if(v===ymd(new Date()))return new Date().toISOString();const q=ymdParse(v);q.setHours(12);return q.toISOString()}
+function dayDateWarn(inId,msgId,exceptId){
+  const i=document.getElementById(inId),m=document.getElementById(msgId);if(!i||!m)return;
+  const dup=i.value&&S.days.some(d=>d.id!==exceptId&&ymd(new Date(d.date))===i.value);
+  m.innerHTML=dup?'⚠ Für diesen Tag gibt es schon einen gespeicherten Spieltag.':'';
+}
 function doCloseDay(send){
+  const di=document.getElementById('dayDateIn');
+  if(di){
+    if(!di.value||!ymdParse(di.value)){toast('Bitte ein gültiges Datum wählen.');return}
+    if(di.value>ymd(new Date())){toast('Das Datum liegt in der Zukunft.');return}
+    if(!(S.dayDate&&ymd(new Date(S.dayDate))===di.value))S.dayDate=dateIso(di.value); // unverändertes altes Datum bleibt wie es war
+  }
   S.hands=savableHands();
   const text=send?summaryText(curDay()):null; // vor dem Zurücksetzen berechnen
   const d=JSON.parse(JSON.stringify({id:Date.now(),season:S.season.id,date:S.dayDate||new Date().toISOString(),players:S.players,hands:S.hands,events:S.events,startDealer:S.startDealer,startRounds:S.startRounds,malQueue:S.malQueue,n:S.n,settings:S.settings,stake:S.stake}));
-  S.days.push(d);resetDay();save();closeModal();HOME=true;render();
+  S.days.push(d);S.days.sort((a,b)=>new Date(a.date)-new Date(b.date));resetDay();save();closeModal();HOME=true;render();
   if(send==='wa')waDialog({title:'Nachricht mit den Zahlungen',text,name:exportName(),content:JSON.stringify(S,null,1),mime:'application/json'});
   else if(send)shareAll(text);
 }// Spieltag durchrechnen (S wird kurz auf den Spieltag umgestellt)
@@ -1806,7 +1823,7 @@ function openOverview(){
       return a.day.imp?`<td class="pc"><b style="white-space:nowrap">${eur(e.pay.total)}</b> ${rk}<div class="tag">≈${e.end}</div></td>`:`<td class="pc"><b>${e.end}</b> ${rk}<div class="tag">${eur(e.pay.total)}</div></td>`;
     }).join('');
     const label=a.day.current?'läuft':fmtDate(a.day.date);
-    const act=`<button class="btn sec sm" onclick="openStats('${a.day.current?'cur':'d'+a.day.id}')">Statistik</button>${a.day.current?'':` <button class="btn sec sm" title="Spieltag löschen" onclick="delDay(${a.day.id})">🗑</button>`}${!a.day.current&&reopenable()&&reopenable().id===a.day.id?` <button class="btn sec sm" title="Diesen Spieltag wieder als laufenden öffnen" onclick="reopenLastDay()">↩ laufend</button>`:''}`; // Löschen nur mit doppelter Rückfrage
+    const act=`<button class="btn sec sm" onclick="openStats('${a.day.current?'cur':'d'+a.day.id}')">Statistik</button>${a.day.current?'':` <button class="btn sec sm" title="Datum des Spieltags ändern" onclick="chDayDate(${a.day.id})">📅</button> <button class="btn sec sm" title="Spieltag löschen" onclick="delDay(${a.day.id})">🗑</button>`}${!a.day.current&&reopenable()&&reopenable().id===a.day.id?` <button class="btn sec sm" title="Diesen Spieltag wieder als laufenden öffnen" onclick="reopenLastDay()">↩ laufend</button>`:''}`; // Löschen nur mit doppelter Rückfrage
     const pin=zx<(list.some(x=>x.day.current)?2:1)?` pin pin${zx+1}`:''; // laufender Spieltag und danach der letzte abgeschlossene bleiben fest, darunter wird gescrollt
     return `<tr class="${zx%2?'z':''}${pin}"><td>${label}<div class="muted">${a.day.imp?[a.day.host?'bei '+esc(a.day.host):'',esc(a.day.note||'nur Beträge')].filter(Boolean).join(' · '):a.day.hands.length+' Spiele'}</div></td>${cells}<td class="pc"><b>${eur(dayTot)}</b></td><td>${act}</td></tr>`;
   }).join('');
@@ -1829,6 +1846,19 @@ function fixOv(){
 window.addEventListener('resize',()=>{try{fixOv()}catch(e){}});
 
 /* ---------- Löschen von Spieltagen und Saisons (immer mit zwei Rückfragen) ---------- */
+function chDayDate(id){
+  const d=S.days.find(x=>x.id===id);if(!d)return;
+  showSheet(`<h1>📅 Datum des Spieltags ändern</h1><p class="muted">${esc(seasonName(d.season??S.season.id))} · ${gamesTxt(d)} · bisher <b>${esc(fmtDate(d.date))}</b></p>
+  <label>Neues Datum</label><input type="date" id="chDate" value="${ymd(new Date(d.date))}" max="${ymd(new Date())}" onchange="dayDateWarn('chDate','chMsg',${id})" style="max-width:220px"><div id="chMsg" class="muted" style="margin:6px 0"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="doChDayDate(${id})">💾 Datum speichern</button><button class="btn sec" onclick="openOverview()">← Abbrechen</button></div>`);
+}
+function doChDayDate(id){
+  const d=S.days.find(x=>x.id===id),i=document.getElementById('chDate');if(!d||!i)return;
+  if(!i.value||!ymdParse(i.value)){toast('Bitte ein gültiges Datum wählen.');return}
+  if(i.value>ymd(new Date())){toast('Das Datum liegt in der Zukunft.');return}
+  if(ymd(new Date(d.date))===i.value){toast('Das Datum ist unverändert.');return}
+  d.date=dateIso(i.value);S.days.sort((a,b)=>new Date(a.date)-new Date(b.date));save();openOverview();toast('Datum geändert auf '+fmtDate(d.date));
+}
 function delDay(id){
   const d=S.days.find(x=>x.id===id);if(!d)return;
   const txt=`${esc(fmtDate(d.date))} · ${esc(seasonName(d.season??S.season.id))} · ${gamesTxt(d)}`;
@@ -2905,7 +2935,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.1',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
