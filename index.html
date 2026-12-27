@@ -316,6 +316,7 @@ textarea,input[type=time]{background:var(--card);color:var(--ink);border:1px sol
   .fab{padding:10px 14px}
   body{padding-bottom:70px}
 }
+#h-fehler{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -2945,7 +2946,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.3',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-27';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.4',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-27';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -3106,6 +3107,19 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <li><b>Import</b> lädt eine gespeicherte Datei und <b>führt sie mit den vorhandenen Daten zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei einem vorhandenen Spieltag etwas anders, wirst du gewarnt und bestätigst jeden Spieltag einzeln (ohne Häkchen bleibt er unverändert).</li>
 <li><b>↶ Rückgängig</b> gilt, solange die Seite offen ist.</li></ul>`}
 ];
+// Edge lässt Webseiten keine edge://-Seiten öffnen, deshalb wird die Adresse kopiert (Rückmeldung direkt unter dem Knopf)
+function edgeBtn(url,label){return `<button type="button" class="btn sec" data-copy="${url}" onclick="copyAddr(this)">📋 ${label||'Adresse kopieren'}</button><span role="status" style="display:block;margin:4px 0;overflow-wrap:anywhere;user-select:all">${url}</span>`}
+async function copyAddr(btn){
+  const url=btn.dataset.copy,msg=btn.nextElementSibling;
+  msg.textContent='… wird kopiert';
+  let ok=false;
+  try{await navigator.clipboard.writeText(url);ok=true}catch(e){
+    const t=document.createElement('textarea');t.value=url;document.body.appendChild(t);t.select();
+    try{ok=document.execCommand('copy')}catch(e2){}
+    t.remove();
+  }
+  msg.textContent=ok?'✓ Kopiert: '+url+(url.startsWith('edge:')?' – jetzt Strg+T, Strg+V, Eingabetaste':' – im Feld mit Strg+V einfügen'):'✗ Nicht kopiert (vom Browser gesperrt). Bitte markieren und mit Strg+C kopieren: '+url;
+}
 // Hilfe in 8 Hauptabschnitten (8 = Fehlerbehebung): 1 Betriebssysteme, 2 Installation und Updates, 3 Grundeinstellungen, 4 Wo die Daten liegen, 5 E-Mail-Programm, 6 Bedienung, 7 Skatregeln
 const subHTML=ids=>ids.map(id=>{const s=HELPSUB.find(x=>x.id===id);return s?`<h4 class="hsub" id="h-${s.id}">${s.t}</h4>${s.h}`:''}).join('');
 const HELP=[
@@ -3145,14 +3159,24 @@ const HELP=[
 // Fehlerbehebung: jede neue Fehlerbeschreibung des Nutzers hier als eigenen Eintrag (<h4 class="hsub">) ergänzen
 {id:'fehler',t:'8. Fehlerbehebung',h:`<h4 class="hsub">Die Daten sind nach dem Schließen weg (Edge am PC oder Laptop)</h4>
 <p><b>So zeigt es sich:</b> Der Import klappt, die Daten sind zu sehen, nach dem Schließen und erneuten Öffnen ist nichts mehr da. Auf einem anderen Rechner funktioniert es. Dann liegt es an einer Einstellung im Edge dieses Rechners. Bitte der Reihe nach prüfen:</p>
-<ol><li><b>Löschen beim Schließen (häufigste Ursache):</b> in die Adresszeile <b>edge://settings/clearBrowsingDataOnClose</b> eingeben. „Cookies und andere Websitedaten“ muss <b>aus</b> sein. Soll es eingeschaltet bleiben, dort unter den Ausnahmen (nicht löschen) <b>snoopy-wup.github.io</b> eintragen.</li>
+<ol><li><b>Löschen beim Schließen (häufigste Ursache):</b> in die Adresszeile <b>edge://settings/clearBrowsingDataOnClose</b> eingeben. „Cookies und andere Websitedaten“ muss <b>aus</b> sein. Soll es eingeschaltet bleiben, brauchst du eine Ausnahme: siehe die Schritt-für-Schritt-Anleitung darunter.</li>
 <li><b>InPrivate:</b> die App nicht in einem InPrivate-Fenster öffnen.</li>
 <li><b>Websitedaten erlaubt:</b> unter <b>edge://settings/content/cookies</b> darf die Seite nicht blockiert sein.</li>
 <li><b>Gleiche Adresse und gleiches Profil:</b> immer <b>https://snoopy-wup.github.io/skat-app/</b> im selben Edge-Profil öffnen. Die Windows-EXE, eine gespeicherte Datei und ein anderes Profil haben jeweils eigene Daten.</li>
 <li><b>Aufräumprogramme:</b> ein Reinigungsprogramm oder eine Firmenvorgabe kann die Daten ebenfalls löschen.</li></ol>
 <p>Danach die Datei noch einmal <b>importieren</b>, Edge ganz schließen und neu öffnen.</p>
 <p><b>Der gewählte Ordner speichert die Daten nicht.</b> Er ist nur das Ziel für Export und Import. Die laufenden Daten liegen im Browser.</p>
-<p><b>Roter Balken oben („Dieser Browser speichert die Daten NICHT“):</b> Das Speichern ist gesperrt oder der Speicher voll (Punkt 3). Sofort über <b>Export / Senden</b> sichern. Sind die Daten <b>ohne</b> Balken weg, werden sie erst beim Schließen gelöscht (Punkt 1, 2 oder 5).</p>`}
+<p><b>Roter Balken oben („Dieser Browser speichert die Daten NICHT“):</b> Das Speichern ist gesperrt oder der Speicher voll (Punkt 3). Sofort über <b>Export / Senden</b> sichern. Sind die Daten <b>ohne</b> Balken weg, werden sie erst beim Schließen gelöscht (Punkt 1, 2 oder 5).</p>
+<h4 class="hsub">Schritt für Schritt: Ausnahme beim „Löschen beim Schließen“ einrichten</h4>
+<p>Edge erlaubt einer Webseite nicht, seine Einstellungen selbst zu öffnen. Der Knopf <b>kopiert die Adresse</b>, du fügst sie nur noch ein.</p>
+<ol><li><b>Adresse kopieren:</b><br>${edgeBtn('edge://settings/clearBrowsingDataOnClose')}</li>
+<li>Neuen Tab öffnen (<b>Strg + T</b>), <b>Strg + V</b>, dann <b>Eingabetaste</b>. Es erscheint „Browserdaten beim Schließen löschen“.</li>
+<li>Steht der Schalter <b>„Cookies und andere Websitedaten“ auf Aus</b>, ist hier nichts zu tun. Die Ursache ist dann eine andere (Punkte 2 bis 5 oben).</li>
+<li>Steht er auf <b>Ein</b> und du brauchst das Löschen nicht: <b>ausschalten</b>. Das ist der sicherste Weg, weiter mit Schritt 7.</li>
+<li>Soll er eingeschaltet bleiben: auf derselben Seite bei <b>„Nicht löschen“</b> bzw. <b>„Zulassen“</b> auf <b>Hinzufügen</b> klicken, <b>https://snoopy-wup.github.io</b> eintragen und bestätigen.<br>${edgeBtn('https://snoopy-wup.github.io','Website-Adresse kopieren')}</li>
+<li>Fehlt diese Liste dort, liegt sie bei den Cookies. Adresse kopieren, wie in Schritt 2 öffnen und bei <b>„Zulassen“</b> die Website aus Schritt 5 hinzufügen:<br>${edgeBtn('edge://settings/content/cookies')}</li>
+<li><b>Prüfen:</b> alle Edge-Fenster schließen, die App neu öffnen, Datei importieren, Edge wieder ganz schließen und öffnen. Sind die Daten noch da, ist alles richtig.</li>
+<li>Sind sie trotz Ausnahme weg (manche Edge-Versionen beachten die Ausnahme nicht), den Schalter aus Schritt 4 <b>ausschalten</b>.</li></ol>`}
 ];
 
 const plainText=h=>h.replace(/<[^>]+>/g,' ').replace(/&[a-z]+;/g,' ').replace(/\s+/g,' ');
