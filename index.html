@@ -2945,7 +2945,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.2',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-27';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.3',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-27';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -3106,7 +3106,7 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <li><b>Import</b> lädt eine gespeicherte Datei und <b>führt sie mit den vorhandenen Daten zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei einem vorhandenen Spieltag etwas anders, wirst du gewarnt und bestätigst jeden Spieltag einzeln (ohne Häkchen bleibt er unverändert).</li>
 <li><b>↶ Rückgängig</b> gilt, solange die Seite offen ist.</li></ul>`}
 ];
-// Hilfe in 7 Hauptabschnitten: 1 Betriebssysteme, 2 Installation und Updates, 3 Grundeinstellungen, 4 Wo die Daten liegen, 5 E-Mail-Programm, 6 Bedienung, 7 Skatregeln
+// Hilfe in 8 Hauptabschnitten (8 = Fehlerbehebung): 1 Betriebssysteme, 2 Installation und Updates, 3 Grundeinstellungen, 4 Wo die Daten liegen, 5 E-Mail-Programm, 6 Bedienung, 7 Skatregeln
 const subHTML=ids=>ids.map(id=>{const s=HELPSUB.find(x=>x.id===id);return s?`<h4 class="hsub" id="h-${s.id}">${s.t}</h4>${s.h}`:''}).join('');
 const HELP=[
 {id:'os',t:'1. Betriebssysteme und Versionen',h:`<p>Aktueller Stand der App: <b>Version ${APP_VERSION}</b> (${new Date(APP_BUILD).toLocaleDateString('de-DE',{day:'2-digit',month:'long',year:'numeric'})}). Es ist immer dieselbe App, sie läuft auf:</p>
@@ -3141,7 +3141,18 @@ const HELP=[
 <p><b>Es öffnet sich das falsche Outlook?</b> Auf manchen PCs sind das <b>neue Outlook</b> („Outlook for Windows“) und das <b>klassische Outlook</b> (Office) gleichzeitig installiert, beide heißen in der Liste „Outlook“. Windows hat getrennte Standards für <b>Links „mailto“</b> (so öffnet sich die E-Mail ohne Anhang) und für <b>Dateien „.eml“</b> (so öffnet sich der Entwurf mit Anhang). Prüfe beide: Einstellungen → Apps → Standard-Apps → „Outlook“ suchen, dort das richtige der beiden Outlook wählen und bei <b>MAILTO</b> sowie <b>.eml</b> jeweils dieses eintragen (neues Outlook: „Outlook“ mit dem neuen Symbol, klassisches: „Outlook (klassisch)“). Im klassischen Outlook geht das auch über Datei → Optionen → Erweitert → „Als Standard festlegen“. Edge hat zusätzlich eigene Einstellungen für Links: Adresszeile <b>edge://settings/content/handlers</b> aufrufen und eingetragene Mail-Dienste entfernen. Mit dem <b>.eml-Entwurf</b> umgehst du das Problem, er öffnet sich im Programm für .eml-Dateien.</p>
 <p>Empfänger, Betreff („Ergebnis Skatabend &lt;Datum&gt;“), Ergebnis-Text und Datei kommen immer aus der App. Die Adressen trägst du unter <b>⚙</b> zu jedem Namen ein, eine falsche änderst du dort im Feld des Namens.</p>`},
 {id:'bedienung-teil',t:'6. Bedienung des Programms',h:subHTML(['bedienung','spieler','wechsel','termine','auswertung','geld','daten'])},
-{id:'regeln',t:'7. Skatregeln',h:`<p class="muted">Offizielle Regeln (ISkO) und Hausregeln der Runde. Bock, Hirsch, Geweih, Ramsch, Schiebe, Spitze und Malenko sind Hausregeln.</p>`+subHTML(['spielarten','spielwert','zaehlwerte','spitze','ouvert','schiebe','gewinn','kontra','wertung','bock','ramsch','malenko'])}
+{id:'regeln',t:'7. Skatregeln',h:`<p class="muted">Offizielle Regeln (ISkO) und Hausregeln der Runde. Bock, Hirsch, Geweih, Ramsch, Schiebe, Spitze und Malenko sind Hausregeln.</p>`+subHTML(['spielarten','spielwert','zaehlwerte','spitze','ouvert','schiebe','gewinn','kontra','wertung','bock','ramsch','malenko'])},
+// Fehlerbehebung: jede neue Fehlerbeschreibung des Nutzers hier als eigenen Eintrag (<h4 class="hsub">) ergänzen
+{id:'fehler',t:'8. Fehlerbehebung',h:`<h4 class="hsub">Die Daten sind nach dem Schließen weg (Edge am PC oder Laptop)</h4>
+<p><b>So zeigt es sich:</b> Der Import klappt, die Daten sind zu sehen, nach dem Schließen und erneuten Öffnen ist nichts mehr da. Auf einem anderen Rechner funktioniert es. Dann liegt es an einer Einstellung im Edge dieses Rechners. Bitte der Reihe nach prüfen:</p>
+<ol><li><b>Löschen beim Schließen (häufigste Ursache):</b> in die Adresszeile <b>edge://settings/clearBrowsingDataOnClose</b> eingeben. „Cookies und andere Websitedaten“ muss <b>aus</b> sein. Soll es eingeschaltet bleiben, dort unter den Ausnahmen (nicht löschen) <b>snoopy-wup.github.io</b> eintragen.</li>
+<li><b>InPrivate:</b> die App nicht in einem InPrivate-Fenster öffnen.</li>
+<li><b>Websitedaten erlaubt:</b> unter <b>edge://settings/content/cookies</b> darf die Seite nicht blockiert sein.</li>
+<li><b>Gleiche Adresse und gleiches Profil:</b> immer <b>https://snoopy-wup.github.io/skat-app/</b> im selben Edge-Profil öffnen. Die Windows-EXE, eine gespeicherte Datei und ein anderes Profil haben jeweils eigene Daten.</li>
+<li><b>Aufräumprogramme:</b> ein Reinigungsprogramm oder eine Firmenvorgabe kann die Daten ebenfalls löschen.</li></ol>
+<p>Danach die Datei noch einmal <b>importieren</b>, Edge ganz schließen und neu öffnen.</p>
+<p><b>Der gewählte Ordner speichert die Daten nicht.</b> Er ist nur das Ziel für Export und Import. Die laufenden Daten liegen im Browser.</p>
+<p><b>Roter Balken oben („Dieser Browser speichert die Daten NICHT“):</b> Das Speichern ist gesperrt oder der Speicher voll (Punkt 3). Sofort über <b>Export / Senden</b> sichern. Sind die Daten <b>ohne</b> Balken weg, werden sie erst beim Schließen gelöscht (Punkt 1, 2 oder 5).</p>`}
 ];
 
 const plainText=h=>h.replace(/<[^>]+>/g,' ').replace(/&[a-z]+;/g,' ').replace(/\s+/g,' ');
