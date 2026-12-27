@@ -350,7 +350,17 @@ function save(){
   const cur=JSON.stringify(S);
   if(lastSnap!==null&&cur!==lastSnap){undoStack.push(lastSnap);if(undoStack.length>80)undoStack.shift()}
   lastSnap=cur;
-  try{localStorage.setItem(KEY,cur)}catch(e){}
+  try{localStorage.setItem(KEY,cur);storeWarn(false)}catch(e){storeWarn(true)}
+}
+// Kann der Browser nicht speichern (Websitedaten gesperrt, Speicher voll), steht oben eine Warnung, sonst wären die Daten beim Schließen unbemerkt weg
+function storeWarn(on){
+  let b=document.getElementById('storeBar');
+  if(!on){if(b)b.remove();return}
+  if(b)return;
+  b=document.createElement('div');b.id='storeBar';b.setAttribute('role','alert');
+  b.style.cssText='position:fixed;left:0;right:0;top:0;z-index:100;background:#b91c1c;color:#fff;padding:8px 12px;font-weight:700;font-size:14px;text-align:center';
+  b.innerHTML='⚠ Dieser Browser speichert die Daten NICHT – nach dem Schließen sind sie weg. Jetzt über „Export / Senden“ sichern und in den Browser-Einstellungen die Websitedaten erlauben.';
+  document.body.appendChild(b);
 }
 function undo(){
   if(!undoStack.length)return;
@@ -359,7 +369,7 @@ function undo(){
   S.settings={...DEF,...S.settings,...FIX};S.events=S.events||[];S.days=S.days||[];S.stake=S.stake||{base:25,per100:0.5};
   S.season=S.season||{id:1,name:'Saison 1',start:new Date().toISOString()};S.pastSeasons=S.pastSeasons||[];S.nameList=S.nameList||[...NAMES];S.emails=S.emails||{};
   apptEnsure();lastSnap=prev;
-  try{localStorage.setItem(KEY,prev)}catch(e){}
+  try{localStorage.setItem(KEY,prev);storeWarn(false)}catch(e){storeWarn(true)}
   closeModal();render();
 }
 const undoBtn=()=>`<button class="btn sec" ${undoStack.length?'':'disabled'} onclick="undo()" title="Letzte Änderung zurücknehmen">↶ Rückgängig${undoStack.length?' ('+undoStack.length+')':''}</button>`;
@@ -2935,7 +2945,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.1',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-19';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.2',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-27';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -3195,6 +3205,7 @@ new MutationObserver(()=>document.body.classList.toggle('lock',!!document.getEle
 lastSnap=JSON.stringify(S);
 applyFavicon();
 try{ensureMalRule()}catch(e){}
+try{localStorage.setItem('skat-probe','1');localStorage.removeItem('skat-probe')}catch(e){storeWarn(true)} // Speichern beim Start prüfen
 if(location.hash==='#demo62'){HOME=false;fillDemo(62);history.replaceState(null,'',location.pathname)}
 if(location.hash==='#demoSaisons'){HOME=false;fillDemoSeasons(13,100);history.replaceState(null,'',location.pathname)}
 render();
