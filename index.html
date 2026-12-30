@@ -459,7 +459,9 @@ const devNameField=()=>`<label for="devName">Dein Name an diesem Gerät (steht i
 const devNameTxt=()=>deviceName()?'✔ Gespeichert: '+esc(deviceName()):'⛔ Noch kein Name: ohne ihn gibt es keinen neuen Spieltag und keinen Export.';
 // Hinweis direkt auf der Startseite, solange kein Name eingetragen ist
 function homeNameWarn(){return `<div id="homeNameWarn" class="banner orange" role="alert" style="margin:0 0 12px;text-align:center;font-weight:700;font-size:16px;${deviceName()?'display:none':''}">⛔ Noch kein Name eingetragen: <u>Kein neuer Spieltag und kein Export möglich.</u><br><span style="font-weight:400">Wo? ⚙ Einstellungen, ganz oben „Dein Name an diesem Gerät“.</span><br><button class="btn" style="margin-top:8px" onclick="gotoName()">⚙ Jetzt Namen eintragen</button></div>`}
-function devNameState(){const b=document.getElementById('homeNameWarn');if(b)b.style.display=deviceName()?'none':'';const m=document.getElementById('devNameMsg');if(m){m.innerHTML=devNameTxt();m.className=deviceName()?'muted':'lost'}}
+// im Export-Fenster steht der Name nur zur Info; eingetragen wird er ausschließlich in den Einstellungen
+const expNameTxt=()=>deviceName()?'<span class="muted">👤 Export unter dem Namen <b>'+esc(deviceName())+'</b> (ändern unter ⚙ Einstellungen)</span>':'<div class="banner orange" role="alert">⛔ Noch kein Name: Export erst nach Eintrag unter <b>⚙ Einstellungen</b>.<br><button class="btn" style="margin-top:8px" onclick="gotoName()">⚙ Jetzt Namen eintragen</button></div>';
+function devNameState(){const x=document.getElementById('expName');if(x)x.innerHTML=expNameTxt();const b=document.getElementById('homeNameWarn');if(b)b.style.display=deviceName()?'none':'';const m=document.getElementById('devNameMsg');if(m){m.innerHTML=devNameTxt();m.className=deviceName()?'muted':'lost'}}
 // Ohne Namen an diesem Gerät: kein neuer Spieltag und kein Export
 function needName(was){
   if(deviceName())return false;
@@ -841,7 +843,7 @@ function openForm(i){
 function closeModal(){if(typeof vsPopHide==='function')vsPopHide();if(typeof micStop==='function')micStop();if(typeof VS!=='undefined'&&VS.on)vsStop();document.getElementById('modal').innerHTML='';F=null;SHEETSTACK=[];SETONLY=false}
 /* ---------- Navigation: ← zurück (oben links), ✕ Anwendung schließen (oben rechts) ---------- */
 let SHEETSTACK=[]; // zuvor geöffnete Fenster (z. B. Gesamtansicht → Statistik → zurück zur Gesamtansicht)
-function sheetBack(){const p=SHEETSTACK.pop();if(p)document.getElementById('modal').innerHTML=p;else closeModal()}
+function sheetBack(){const p=SHEETSTACK.pop();if(p){document.getElementById('modal').innerHTML=p;devNameState()}else closeModal()}
 function quitApp(){
   if(androidApp()&&androidApp().closeApp){androidApp().closeApp();return} // Android: ganze App schließen
   // Windows-Programm: der Host beendet alle Fenster und sich selbst (auch wenn mehrere Fenster offen sind)
@@ -2503,7 +2505,7 @@ async function mailResult(){
 function sendTextWhatsApp(text){if(androidApp()){androidApp().shareText(text);return}window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank')}
 function openExport(){
   showSheet(`<h1>Export / Senden</h1><p class="muted">Enthält alle Daten: alle Saisons, alle Spieltage, den laufenden Spieltag sowie alle Termine mit ihrem Änderungsverlauf.</p>
-  ${devNameField()}
+  <div id="expName" style="margin:8px 0">${expNameTxt()}</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn" onclick="waExport()">💬 An WhatsApp senden (Text + Datei)</button>
   <button class="btn" onclick="mailResult()" title="Neue E-Mail mit allen Empfängern aus den Einstellungen, Ergebnis-Text und Datei">✉ Per E-Mail senden</button>${androidApp()?'':'<button class="btn sec" onclick="copyData()" title="Alle Daten als Text in die Zwischenablage">📋 Datei-Inhalt kopieren</button>'}</div>
   ${logButton()}
@@ -3142,7 +3144,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.36.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.36.1',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -3317,7 +3319,7 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <tr><td><b>↶ Rückgängig</b></td><td>Nimmt den Import zurück, solange die App offen ist.</td></tr>
 </tbody></table>
 <p><b>Änderungsprotokoll</b> (⚙ Einstellungen oder Export / Senden → „🧾 Änderungsprotokoll“): zeigt, wann wer was geändert, importiert, zurückgenommen oder exportiert hat. Es steht in jeder Exportdatei und wird beim Import mit deinem Protokoll zusammengeführt. Beim Import nennt es den Namen der Datei, aus der die Daten stammen (bei „Inhalt einfügen“ steht „eingefügter Text“). „Export-Datei erstellt“ heißt: Die Datei wurde erzeugt, nicht unbedingt auch abgeschickt.</p>
-<p><b>Dein Name an diesem Gerät</b> (⚙ Einstellungen oder Export / Senden): Unter diesem Namen stehen deine Änderungen und Exporte im Protokoll. <b>Ohne Namen lassen sich kein neuer Spieltag anlegen und keine Daten exportieren</b> (Speichern, WhatsApp, E-Mail, Kopieren); dann erscheint eine Meldung mit dem Knopf „⚙ Jetzt Namen eintragen“. Solange der Name fehlt, steht dieser Hinweis auch direkt auf der Startseite. Ein laufender Spieltag lässt sich weiter bearbeiten und ohne Senden abschließen. Der Name bleibt auf diesem Gerät, auch nach „Alles ersetzen“. Das Protokoll beginnt mit Version 1.34.0, ältere Änderungen sind nicht enthalten.</p>`}
+<p><b>Dein Name an diesem Gerät</b> (nur unter ⚙ Einstellungen, ganz oben; einmal eintragen genügt): Unter diesem Namen stehen deine Änderungen und Exporte im Protokoll. <b>Ohne Namen lassen sich kein neuer Spieltag anlegen und keine Daten exportieren</b> (Speichern, WhatsApp, E-Mail, Kopieren); dann erscheint eine Meldung mit dem Knopf „⚙ Jetzt Namen eintragen“. Solange der Name fehlt, steht dieser Hinweis auch direkt auf der Startseite. Ein laufender Spieltag lässt sich weiter bearbeiten und ohne Senden abschließen. Der Name bleibt auf diesem Gerät, auch nach „Alles ersetzen“. Das Protokoll beginnt mit Version 1.34.0, ältere Änderungen sind nicht enthalten.</p>`}
 ];
 // Edge lässt Webseiten keine edge://-Seiten öffnen, deshalb wird die Adresse kopiert (Rückmeldung direkt unter dem Knopf)
 function edgeBtn(url,label){return `<button type="button" class="btn sec" data-copy="${url}" onclick="copyAddr(this)">📋 ${label||'Adresse kopieren'}</button><span role="status" style="display:block;margin:4px 0;overflow-wrap:anywhere;user-select:all">${url}</span>`}
