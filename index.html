@@ -351,8 +351,9 @@ let lastSnap=null,undoStack=[];
 S.log=Array.isArray(S.log)?S.log:[];
 let logCtx=''; // Vorsatz für Einträge während Import
 const NAMEKEY='skat-geraet-name'; // Name der Person an diesem Gerät (nicht Teil der Daten)
-function deviceName(){try{return localStorage.getItem(NAMEKEY)||''}catch(e){return ''}}
-function setDeviceName(v){try{localStorage.setItem(NAMEKEY,String(v).trim())}catch(e){}}
+let memName='',nameStored=true; // kann der Browser nicht speichern, gilt der Name bis zum Schließen
+function deviceName(){if(!nameStored)return memName;try{return localStorage.getItem(NAMEKEY)||''}catch(e){return memName}}
+function setDeviceName(v){memName=String(v).trim();try{localStorage.setItem(NAMEKEY,memName);nameStored=localStorage.getItem(NAMEKEY)===memName}catch(e){nameStored=false}}
 function logAdd(txt,kind){S.log=Array.isArray(S.log)?S.log:[];S.log.push({t:new Date().toISOString(),who:deviceName(),kind:kind||'change',txt:logCtx+txt});if(S.log.length>1500)S.log.splice(0,S.log.length-1500)}
 const dataOnly=o=>{const r={...o};delete r.log;delete r.logReset;return JSON.stringify(r)};
 function save(){
@@ -455,13 +456,20 @@ function openLog(){
   ${list.length?list.slice(0,400).map(l=>`<div class="logrow"><div><span class="muted">${esc(fmtWhen(l.t))} · ${esc(l.who||'unbekannt')}</span></div><div>${icon[l.kind]||'✏'} ${esc(l.txt)}</div></div>`).join('')+(list.length>400?`<p class="muted">… ${list.length-400} ältere Einträge (stehen in der Exportdatei).</p>`:''):'<div class="banner">Noch keine Einträge.</div>'}
   <div style="margin-top:12px"><button class="btn sec" onclick="sheetBack()">← Zurück</button></div>`);
 }
-const devNameField=()=>`<label for="devName">Dein Name an diesem Gerät (steht im Protokoll und in der Exportdatei)</label><input type="text" id="devName" value="${esc(deviceName())}" placeholder="z. B. Martin" list="devNames" autocomplete="off" oninput="setDeviceName(this.value);devNameState()"><datalist id="devNames">${(S.nameList||[]).map(n=>`<option value="${esc(n)}">`).join('')}</datalist><div id="devNameMsg" role="status" class="${deviceName()?'muted':'lost'}" style="margin:2px 0 8px">${devNameTxt()}</div>`;
-const devNameTxt=()=>deviceName()?'✔ Gespeichert: '+esc(deviceName()):'⛔ Noch kein Name: ohne ihn gibt es keinen neuen Spieltag und keinen Export.';
+// echte Auswahlliste (Vorschlagslisten eines Textfelds wurden nicht zuverlässig übernommen), dazu „Anderer Name …“
+const devNameField=()=>{const cur=deviceName(),list=S.nameList||NAMES,other=!!cur&&!list.includes(cur);
+  return `<label for="devName">Dein Name an diesem Gerät (steht im Protokoll und in der Exportdatei)</label><select id="devName" onchange="devNamePick(this.value)"><option value="">– bitte wählen –</option>${list.map(n=>`<option value="${esc(n)}" ${n===cur?'selected':''}>${esc(n)}</option>`).join('')}<option value="__new" ${other?'selected':''}>Anderer Name …</option></select><input type="text" id="devNameOther" value="${other?esc(cur):''}" placeholder="Name eintragen" aria-label="Anderer Name" autocomplete="off" style="margin-top:6px;${other?'':'display:none'}" oninput="setDeviceName(this.value);devNameState()" onchange="setDeviceName(this.value);devNameState()"><div id="devNameMsg" role="status" class="${cur?'muted':'lost'}" style="margin:2px 0 8px">${devNameTxt()}</div>`};
+function devNamePick(v){
+  const o=document.getElementById('devNameOther');
+  if(v==='__new'){o.style.display='';setDeviceName(o.value);o.focus()}else{o.style.display='none';setDeviceName(v)}
+  devNameState();
+}
+const devNameTxt=()=>!deviceName()?'⛔ Noch kein Name: ohne ihn gibt es keinen neuen Spieltag und keinen Export.':nameStored?'✔ Gespeichert: '+esc(deviceName()):'⚠ „'+esc(deviceName())+'“ gilt nur bis zum Schließen: Dein Browser speichert nicht (siehe Hilfe, 8. Fehlerbehebung).';
 // Hinweis direkt auf der Startseite, solange kein Name eingetragen ist
 function homeNameWarn(){return `<div id="homeNameWarn" class="banner orange" role="alert" style="margin:0 0 12px;text-align:center;font-weight:700;font-size:16px;${deviceName()?'display:none':''}">⛔ Noch kein Name eingetragen: <u>Kein neuer Spieltag und kein Export möglich.</u><br><span style="font-weight:400">Wo? ⚙ Einstellungen, ganz oben „Dein Name an diesem Gerät“.</span><br><button class="btn" style="margin-top:8px" onclick="gotoName()">⚙ Jetzt Namen eintragen</button></div>`}
 // im Export-Fenster steht der Name nur zur Info; eingetragen wird er ausschließlich in den Einstellungen
 const expNameTxt=()=>deviceName()?'<span class="muted">👤 Export unter dem Namen <b>'+esc(deviceName())+'</b> (ändern unter ⚙ Einstellungen)</span>':'<div class="banner orange" role="alert">⛔ Noch kein Name: Export erst nach Eintrag unter <b>⚙ Einstellungen</b>.<br><button class="btn" style="margin-top:8px" onclick="gotoName()">⚙ Jetzt Namen eintragen</button></div>';
-function devNameState(){const x=document.getElementById('expName');if(x)x.innerHTML=expNameTxt();const b=document.getElementById('homeNameWarn');if(b)b.style.display=deviceName()?'none':'';const m=document.getElementById('devNameMsg');if(m){m.innerHTML=devNameTxt();m.className=deviceName()?'muted':'lost'}}
+function devNameState(){const x=document.getElementById('expName');if(x)x.innerHTML=expNameTxt();const b=document.getElementById('homeNameWarn');if(b)b.style.display=deviceName()?'none':'';const m=document.getElementById('devNameMsg');if(m){m.innerHTML=devNameTxt();m.className=deviceName()&&nameStored?'muted':'lost'}}
 // Ohne Namen an diesem Gerät: kein neuer Spieltag und kein Export
 function needName(was){
   if(deviceName())return false;
@@ -3144,7 +3152,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.36.1',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.36.2',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -3381,6 +3389,8 @@ const HELP=[
 <p>Danach die Datei noch einmal <b>importieren</b>, Edge ganz schließen und neu öffnen.</p>
 <p><b>Der gewählte Ordner speichert die Daten nicht.</b> Er ist nur das Ziel für Export und Import. Die laufenden Daten liegen im Browser.</p>
 <p><b>Roter Balken oben („Dieser Browser speichert die Daten NICHT“):</b> Das Speichern ist gesperrt oder der Speicher voll (Punkt 3). Sofort über <b>Export / Senden</b> sichern. Sind die Daten <b>ohne</b> Balken weg, werden sie erst beim Schließen gelöscht (Punkt 1, 2 oder 5).</p>
+<h4 class="hsub">Der Name wird in den Einstellungen nicht übernommen (Meldung „Noch kein Name“ bleibt)</h4>
+<p>Ab Version 1.36.2 wählst du den Namen in einer festen Auswahlliste (⚙ Einstellungen, ganz oben) oder über „Anderer Name …“. Darunter muss „✔ Gespeichert“ stehen. Steht dort „gilt nur bis zum Schließen“, erlaubt der Browser das Speichern nicht: Websitedaten für die App zulassen (siehe unten) und den Namen erneut wählen. Zeigt die Info eine ältere Version, zuerst „jetzt laden“.</p>
 <h4 class="hsub">Schritt für Schritt: Ausnahme beim „Löschen beim Schließen“ einrichten</h4>
 <p>Edge erlaubt einer Webseite nicht, seine Einstellungen selbst zu öffnen. Der Knopf <b>kopiert die Adresse</b>, du fügst sie nur noch ein.</p>
 <ol><li><b>Adresse kopieren:</b><br>${edgeBtn('edge://settings/clearBrowsingDataOnClose')}</li>
