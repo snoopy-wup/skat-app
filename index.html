@@ -2476,13 +2476,13 @@ function openImport(){
 }
 function importBackup(i){
   const A=androidApp();if(!A||!_bk[i])return;
-  try{loadImport(A.readBackup(_bk[i].id))}catch(e){toast('Datei konnte nicht gelesen werden')}
+  try{loadImport(A.readBackup(_bk[i].id),_bk[i].name)}catch(e){toast('Datei konnte nicht gelesen werden')}
 }
 async function importData(){
   if(dirHandle&&typeof window.showOpenFilePicker==='function'&&await dirOk()){
     try{
       const [fh]=await window.showOpenFilePicker({startIn:dirHandle,types:[{description:'Skat-Daten',accept:{'application/json':['.json'],'text/plain':['.txt']}}]});
-      loadImport(await (await fh.getFile()).text());return;
+      const f=await fh.getFile();loadImport(await f.text(),f.name);return;
     }catch(e){if(e&&e.name==='AbortError')return}
   }
   // Das Feld muss im Dokument hängen, sonst feuert iOS-Safari (auch die installierte Web-App) kein change-Ereignis
@@ -2496,7 +2496,7 @@ function importFile(inp){
   const f=inp.files&&inp.files[0];
   if(!f){toast('Keine Datei gewählt');return}
   const r=new FileReader();
-  r.onload=()=>loadImport(r.result);
+  r.onload=()=>loadImport(r.result,f.name);
   r.onerror=()=>toast('Datei konnte nicht gelesen werden');
   r.readAsText(f);
 }
@@ -2555,13 +2555,15 @@ function importPlan(nS){
   P.miss=missingDays([...S.days,...P.addDays],P.adoptCur?nS:S,ap);
   return P;
 }
-function loadImport(text){
+let _impSrc=''; // woher die Daten stammen (Dateiname mit Endung)
+const impSrcTxt=()=>_impSrc?'Datei „'+_impSrc+'“':'eingefügtem Text';
+function loadImport(text,name){
   let nS;
   try{
     nS=JSON.parse(text);
     if(!nS||!Array.isArray(nS.players)||!Array.isArray(nS.hands))throw new Error('format');
   }catch(e){toast('Datei ungültig – nichts geändert');return}
-  const P=importPlan(nS);_pendingImport=nS;_impPlan=P;
+  const P=importPlan(nS);_pendingImport=nS;_impPlan=P;_impSrc=name||'';
   const add=[
     P.addDays.length&&P.addDays.length+' neue(r) Spieltag(e)',
     P.adoptCur&&'laufender Spieltag mit '+nS.hands.length+' Spielen',
@@ -2575,7 +2577,7 @@ function loadImport(text){
   const nothing=!add.length&&!P.conf.length;
   showSheet(`<h1>Daten zusammenführen</h1>
   <p class="muted">Die Datei wird mit den vorhandenen Daten abgeglichen. Neues wird <b>hinzugefügt</b>, vorhandene Daten bleiben <b>unverändert</b> – außer du bestätigst unten ausdrücklich eine Änderung.</p>
-  <div class="prev" style="margin:6px 0;font-weight:400">📄 ${esc(exportInfoTxt(nS))}</div>
+  <div class="prev" style="margin:6px 0;font-weight:400">📄 ${_impSrc?'<b>'+esc(_impSrc)+'</b>':'Eingefügter Text'}<br>${esc(exportInfoTxt(nS))}</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn" id="impGo" onclick="applyImport()" ${nothing?'disabled':''}>✔ Zusammenführen</button><button class="btn sec" onclick="_pendingImport=null;_impPlan=null;openImport()">← Abbrechen</button><button class="btn bad" onclick="impReplaceAsk()">🗑 Alles löschen und durch die Datei ersetzen …</button></div>
   <label>Wird hinzugefügt</label>
   ${add.length?`<ul style="margin:4px 0;padding-left:20px">${add.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="muted">Nichts Neues in der Datei.</p>'}
@@ -2611,7 +2613,7 @@ function impReplaceAsk(){
   const nS=_pendingImport;if(!nS)return;
   showSheet(`<h1>⚠ Achtung: Alles wird ersetzt</h1>
   <div class="banner orange" style="margin:8px 0"><b>Alle Daten in dieser App werden gelöscht</b> und durch den Inhalt der Datei ersetzt: Spieltage, Saisons, laufender Spieltag, Termine und Einstellungen. Was nicht in der Datei steht, ist danach weg.</div>
-  <table style="margin:6px 0"><tbody><tr><td>Jetzt in der App</td><td>${dataSum(S)}</td></tr><tr><td>Neu aus der Datei</td><td><b>${dataSum(nS)}</b><br><span class="muted">${esc(exportInfoTxt(nS))}</span></td></tr></tbody></table>
+  <table style="margin:6px 0"><tbody><tr><td>Jetzt in der App</td><td>${dataSum(S)}</td></tr><tr><td>Neu aus der Datei</td><td><b>${dataSum(nS)}</b><br><span class="muted">${esc(_impSrc||'eingefügter Text')} · ${esc(exportInfoTxt(nS))}</span></td></tr></tbody></table>
   <div style="margin:8px 0"><button class="btn sec" onclick="exportData()">💾 Vorher meinen Stand sichern</button></div>
   <label class="chk"><input type="checkbox" id="impOk" onchange="document.getElementById('impRepGo').disabled=!this.checked"> Ja, ich habe verstanden: alle aktuellen Daten werden gelöscht.</label>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn bad" id="impRepGo" disabled onclick="applyReplace()">Alles löschen und ersetzen</button><button class="btn sec" onclick="sheetBack()">← Abbrechen</button></div>
@@ -2629,7 +2631,7 @@ function applyReplace(){
     n.log=mergeLog(before.log,n.log);
     S=n;apptEnsure();padPlayers();
     logCtx='Ersetzt: ';
-    logAdd('Alle Daten gelöscht und durch Datei ersetzt ('+info+'). Vorher: '+dataSum(before),'import');
+    logAdd('Alle Daten gelöscht und durch Daten aus '+impSrcTxt()+' ersetzt ('+info+'). Vorher: '+dataSum(before),'import');
     save();logCtx='';
     _pendingImport=null;_impPlan=null;closeModal();render();toast('Alle Daten ersetzt – „↶ Rückgängig“ nimmt es zurück',7000);
   }catch(e){logCtx='';S=before;toast('Import fehlgeschlagen – nichts geändert ('+(e&&e.message||e)+')',6000)}
@@ -2674,7 +2676,7 @@ function applyImport(){
     const n=P.addDays.length,r=yes.filter(Boolean).length;
     _pendingImport=null;_impPlan=null;
     S.log=mergeLog(S.log,nS.log);
-    logAdd('Datei zusammengeführt ('+exportInfoTxt(nS)+'): '+n+' neue Spieltage, '+r+' Änderung(en) übernommen','import');
+    logAdd('Daten aus '+impSrcTxt()+' zusammengeführt ('+exportInfoTxt(nS)+'): '+n+' neue Spieltage, '+r+' Änderung(en) übernommen','import');
     logCtx='Import: ';
     save();logCtx='';closeModal();render();toast('Zusammengeführt: '+n+' neue(r) Spieltag(e)'+(P.adoptCur?', laufender Spieltag':'')+(r?', '+r+' Änderung(en) übernommen':'')+(embSet.size?', eingebettet in „'+S.season.name+'“':'')+' – „↶ Rückgängig“ nimmt es zurück',7000);
   }catch(e){logCtx='';toast('Import fehlgeschlagen – nichts geändert ('+(e&&e.message||e)+')',6000)}
@@ -3086,7 +3088,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.34.1',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.34.2',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -3247,7 +3249,7 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <li><b>Import</b> lädt eine gespeicherte Datei und <b>führt sie mit den vorhandenen Daten zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei einem vorhandenen Spieltag etwas anders, wirst du gewarnt und bestätigst jeden Eintrag einzeln oder alle zusammen (ohne Häkchen bleibt er unverändert). Alle Haken und Knöpfe sind unten unter „Import und Protokoll“ erklärt.</li>
 <li><b>↶ Rückgängig</b> gilt, solange die Seite offen ist.</li></ul>`},
 {id:'import',t:'Import und Protokoll: was die Haken und Knöpfe auslösen',h:`<p>Weg: <b>Export / Senden</b> erzeugt die Datei, <b>Import</b> lädt sie. Nach der Dateiwahl erscheint das Fenster <b>„Daten zusammenführen“</b>. <b>Ein Haken allein ändert noch nichts.</b> Geändert wird erst mit „✔ Zusammenführen“ oder „Alles löschen und ersetzen“.</p>
-<p><b>Oben im Fenster:</b> direkt unter der Export-Angabe die Knöpfe „Zusammenführen“, „Abbrechen“ und „Alles löschen …“, darunter die Änderungen mit ihren Haken. Setze die Haken zuerst und scrolle dann nach oben zum Knopf. Die Export-Angabe sagt, wer die Datei wann mit welcher Version exportiert hat. Bei Dateien aus älteren Versionen steht dort „Ohne Export-Angabe“.</p>
+<p><b>Oben im Fenster:</b> direkt unter der Export-Angabe die Knöpfe „Zusammenführen“, „Abbrechen“ und „Alles löschen …“, darunter die Änderungen mit ihren Haken. Setze die Haken zuerst und scrolle dann nach oben zum Knopf. Die Export-Angabe nennt den Dateinamen mit Endung und sagt, wer die Datei wann mit welcher Version exportiert hat. Bei Dateien aus älteren Versionen steht dort „Ohne Export-Angabe“.</p>
 <table><thead><tr><th>Haken / Knopf</th><th>Das passiert</th></tr></thead><tbody>
 <tr><td><b>… in die laufende Saison einbetten</b> (nur wenn Spieltage aus einer anderen Saison kommen)</td><td>Mit Haken: Die neuen Spieltage zählen zur laufenden Saison. Ohne Haken: Sie bleiben in ihrer Saison.</td></tr>
 <tr><td><b>… durch die Datei ersetzen</b> (je ein Haken pro abweichendem Eintrag)</td><td>Mit Haken: Genau dieser Eintrag (Spieltag, Termin, Saisonname, E-Mail-Adresse, laufender Spieltag) bekommt den Stand der Datei. Ohne Haken: Dein Stand bleibt.</td></tr>
@@ -3260,7 +3262,7 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <tr><td>Im Warnfenster: <b>Alles löschen und ersetzen</b></td><td><b>Löscht alle Daten der App</b> (Spieltage, Saisons, laufender Spieltag, Termine, Einstellungen) und übernimmt die Datei. Das Änderungsprotokoll bleibt erhalten. E-Mail-Adressen bleiben nur, wenn die Datei keine enthält.</td></tr>
 <tr><td><b>↶ Rückgängig</b></td><td>Nimmt den Import zurück, solange die App offen ist.</td></tr>
 </tbody></table>
-<p><b>Änderungsprotokoll</b> (⚙ Einstellungen oder Export / Senden → „🧾 Änderungsprotokoll“): zeigt, wann wer was geändert, importiert, zurückgenommen oder exportiert hat. Es steht in jeder Exportdatei und wird beim Import mit deinem Protokoll zusammengeführt. „Export-Datei erstellt“ heißt: Die Datei wurde erzeugt, nicht unbedingt auch abgeschickt.</p>
+<p><b>Änderungsprotokoll</b> (⚙ Einstellungen oder Export / Senden → „🧾 Änderungsprotokoll“): zeigt, wann wer was geändert, importiert, zurückgenommen oder exportiert hat. Es steht in jeder Exportdatei und wird beim Import mit deinem Protokoll zusammengeführt. Beim Import nennt es den Namen der Datei, aus der die Daten stammen (bei „Inhalt einfügen“ steht „eingefügter Text“). „Export-Datei erstellt“ heißt: Die Datei wurde erzeugt, nicht unbedingt auch abgeschickt.</p>
 <p><b>Dein Name an diesem Gerät</b> (⚙ Einstellungen oder Export / Senden): Unter diesem Namen stehen deine Änderungen und Exporte im Protokoll. Ohne Namen steht dort „unbekannt“. Der Name bleibt auf diesem Gerät, auch nach „Alles ersetzen“. Das Protokoll beginnt mit Version 1.34.0, ältere Änderungen sind nicht enthalten.</p>`}
 ];
 // Edge lässt Webseiten keine edge://-Seiten öffnen, deshalb wird die Adresse kopiert (Rückmeldung direkt unter dem Knopf)
