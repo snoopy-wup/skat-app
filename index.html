@@ -2576,6 +2576,7 @@ function loadImport(text){
   showSheet(`<h1>Daten zusammenführen</h1>
   <p class="muted">Die Datei wird mit den vorhandenen Daten abgeglichen. Neues wird <b>hinzugefügt</b>, vorhandene Daten bleiben <b>unverändert</b> – außer du bestätigst unten ausdrücklich eine Änderung.</p>
   <div class="prev" style="margin:6px 0;font-weight:400">📄 ${esc(exportInfoTxt(nS))}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn" id="impGo" onclick="applyImport()" ${nothing?'disabled':''}>✔ Zusammenführen</button><button class="btn sec" onclick="_pendingImport=null;_impPlan=null;openImport()">← Abbrechen</button><button class="btn bad" onclick="impReplaceAsk()">🗑 Alles löschen und durch die Datei ersetzen …</button></div>
   <label>Wird hinzugefügt</label>
   ${add.length?`<ul style="margin:4px 0;padding-left:20px">${add.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="muted">Nichts Neues in der Datei.</p>'}
   <p class="muted">${P.same} vorhandene(r) Spieltag(e) sind in der Datei identisch (nichts zu tun). Einstellungen und Einsatz dieser App bleiben unverändert.</p>
@@ -2586,9 +2587,8 @@ function loadImport(text){
   <div id="impAllBox" class="banner orange" style="display:none;margin:6px 0">⚠ <b>Warnung:</b> Alle ${P.conf.length} vorhandenen Einträge werden durch den Stand der Datei ersetzt. Deine eigenen Angaben darin gehen verloren.<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn bad" onclick="impAllYes()">Ja, alle ${P.conf.length} freigeben</button><button class="btn sec" onclick="impAllSet(false)">Nein</button></div></div>
   <div id="impAllMsg" class="muted" role="status" style="margin-bottom:8px"></div>`:''}
   ${P.conf.map((c,k)=>`<label class="chk"><input type="checkbox" id="impc${k}" onchange="if(!this.checked)impAllReset()"> <b>${esc(c.title)}</b> durch die Datei ersetzen</label><div class="muted" style="margin:0 0 8px 28px">${esc(c.info)}</div>`).join('')}`:''}
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn" id="impGo" onclick="applyImport()" ${nothing?'disabled':''}>✔ Zusammenführen</button><button class="btn sec" onclick="_pendingImport=null;_impPlan=null;openImport()">← Abbrechen</button></div>
   <p class="muted">Sicherer: vorher mit „Export / Senden“ sichern.</p>
-  <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><button class="btn bad" onclick="impReplaceAsk()">🗑 Alles löschen und durch die Datei ersetzen …</button></div>`);
+`);
 }
 // alle Änderungen auf einmal: erst Warnung, dann zusätzliche Bestätigung
 function impAllReset(){const a=document.getElementById('impAll');if(a)a.checked=false;const m=document.getElementById('impAllMsg');if(m)m.textContent=''}
@@ -3086,7 +3086,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.34.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.34.1',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -3247,7 +3247,7 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <li><b>Import</b> lädt eine gespeicherte Datei und <b>führt sie mit den vorhandenen Daten zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei einem vorhandenen Spieltag etwas anders, wirst du gewarnt und bestätigst jeden Eintrag einzeln oder alle zusammen (ohne Häkchen bleibt er unverändert). Alle Haken und Knöpfe sind unten unter „Import und Protokoll“ erklärt.</li>
 <li><b>↶ Rückgängig</b> gilt, solange die Seite offen ist.</li></ul>`},
 {id:'import',t:'Import und Protokoll: was die Haken und Knöpfe auslösen',h:`<p>Weg: <b>Export / Senden</b> erzeugt die Datei, <b>Import</b> lädt sie. Nach der Dateiwahl erscheint das Fenster <b>„Daten zusammenführen“</b>. <b>Ein Haken allein ändert noch nichts.</b> Geändert wird erst mit „✔ Zusammenführen“ oder „Alles löschen und ersetzen“.</p>
-<p><b>Oben im Fenster:</b> wer die Datei wann mit welcher Version exportiert hat. Bei Dateien aus älteren Versionen steht dort „Ohne Export-Angabe“.</p>
+<p><b>Oben im Fenster:</b> direkt unter der Export-Angabe die Knöpfe „Zusammenführen“, „Abbrechen“ und „Alles löschen …“, darunter die Änderungen mit ihren Haken. Setze die Haken zuerst und scrolle dann nach oben zum Knopf. Die Export-Angabe sagt, wer die Datei wann mit welcher Version exportiert hat. Bei Dateien aus älteren Versionen steht dort „Ohne Export-Angabe“.</p>
 <table><thead><tr><th>Haken / Knopf</th><th>Das passiert</th></tr></thead><tbody>
 <tr><td><b>… in die laufende Saison einbetten</b> (nur wenn Spieltage aus einer anderen Saison kommen)</td><td>Mit Haken: Die neuen Spieltage zählen zur laufenden Saison. Ohne Haken: Sie bleiben in ihrer Saison.</td></tr>
 <tr><td><b>… durch die Datei ersetzen</b> (je ein Haken pro abweichendem Eintrag)</td><td>Mit Haken: Genau dieser Eintrag (Spieltag, Termin, Saisonname, E-Mail-Adresse, laufender Spieltag) bekommt den Stand der Datei. Ohne Haken: Dein Stand bleibt.</td></tr>
