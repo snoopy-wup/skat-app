@@ -347,9 +347,23 @@ let F=null,editIdx=null;
 function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
 // Rückgängig: jede gespeicherte Änderung merkt sich den vorherigen Stand
 let lastSnap=null,undoStack=[];
+// Änderungsprotokoll (S.log, steht in der Exportdatei): wird nur ergänzt, auch „Rückgängig“ löscht nichts daraus
+S.log=Array.isArray(S.log)?S.log:[];
+let logCtx=''; // Vorsatz für Einträge während Import
+const NAMEKEY='skat-geraet-name'; // Name der Person an diesem Gerät (nicht Teil der Daten)
+function deviceName(){try{return localStorage.getItem(NAMEKEY)||''}catch(e){return ''}}
+function setDeviceName(v){try{localStorage.setItem(NAMEKEY,String(v).trim())}catch(e){}}
+function logAdd(txt,kind){S.log=Array.isArray(S.log)?S.log:[];S.log.push({t:new Date().toISOString(),who:deviceName(),kind:kind||'change',txt:logCtx+txt});if(S.log.length>1500)S.log.splice(0,S.log.length-1500)}
+const dataOnly=o=>{const r={...o};delete r.log;return JSON.stringify(r)};
 function save(){
+  if(lastSnap!==null){
+    const old=JSON.parse(lastSnap);
+    if(dataOnly(old)!==dataOnly(S)){
+      try{describeChanges(old,S).forEach(x=>logAdd(x))}catch(e){logAdd('Daten geändert')}
+      undoStack.push(lastSnap);if(undoStack.length>80)undoStack.shift();
+    }
+  }
   const cur=JSON.stringify(S);
-  if(lastSnap!==null&&cur!==lastSnap){undoStack.push(lastSnap);if(undoStack.length>80)undoStack.shift()}
   lastSnap=cur;
   try{localStorage.setItem(KEY,cur);storeWarn(false)}catch(e){storeWarn(true)}
 }
@@ -365,14 +379,82 @@ function storeWarn(on){
 }
 function undo(){
   if(!undoStack.length)return;
-  const prev=undoStack.pop();
+  const prev=undoStack.pop(),now=S,log=S.log;
   S=JSON.parse(prev);
   S.settings={...DEF,...S.settings,...FIX};S.events=S.events||[];S.days=S.days||[];S.stake=S.stake||{base:25,per100:0.5};
   S.season=S.season||{id:1,name:'Saison 1',start:new Date().toISOString()};S.pastSeasons=S.pastSeasons||[];S.nameList=S.nameList||[...NAMES];S.emails=S.emails||{};
-  apptEnsure();lastSnap=prev;
-  try{localStorage.setItem(KEY,prev);storeWarn(false)}catch(e){storeWarn(true)}
+  apptEnsure();S.log=log||[];
+  let was=[];try{was=describeChanges(now,S)}catch(e){}
+  logAdd('↶ Rückgängig'+(was.length?': '+was.join('; '):''),'undo');
+  lastSnap=JSON.stringify(S);
+  try{localStorage.setItem(KEY,lastSnap);storeWarn(false)}catch(e){storeWarn(true)}
   closeModal();render();
 }
+function describeChanges(a,b){
+  const L=[],eq=(x,y)=>sameJ(x===undefined?null:x,y===undefined?null:y);
+  const many=(list,fn)=>{list.slice(0,8).forEach(x=>L.push(fn(x)));if(list.length>8)L.push('… und '+(list.length-8)+' weitere gleichartige Änderungen')};
+  const game=(st,h,i)=>'Spiel '+(i+1)+' ('+[h.declarer!=null&&st.players[h.declarer],h.type].filter(Boolean).join(', ')+')';
+  const ad=a.days||[],bd=b.days||[];
+  const neu=bd.filter(d=>!ad.some(x=>x.id===d.id)),weg=ad.filter(x=>!bd.some(d=>d.id===x.id));
+  many(neu,d=>'Spieltag '+fmtDate(d.date)+' hinzugefügt ('+(d.hands||[]).length+' Spiele)');
+  many(weg,d=>'Spieltag '+fmtDate(d.date)+' gelöscht ('+(d.hands||[]).length+' Spiele)');
+  many(bd.filter(d=>{const o=ad.find(x=>x.id===d.id);return o&&!eq(o,d)}),d=>{const o=ad.find(x=>x.id===d.id);return 'Spieltag '+fmtDate(o.date)+' geändert'+(o.date!==d.date?' (Datum jetzt '+fmtDate(d.date)+')':'')});
+  const ah=a.hands||[],bh=b.hands||[];
+  if(!eq(ah,bh)&&!(neu.length&&!bh.length)){
+    const idx=bh.map((h,i)=>i);
+    if(bh.length===ah.length)many(idx.filter(i=>!eq(ah[i],bh[i])),i=>game(b,bh[i],i)+' geändert');
+    else if(!bh.length)L.push('Laufender Spieltag geleert ('+ah.length+' Spiele)');
+    else if(bh.length>ah.length&&eq(ah,bh.slice(0,ah.length)))many(idx.slice(ah.length),i=>game(b,bh[i],i)+' eingetragen');
+    else if(bh.length===ah.length-1){let i=0;while(i<bh.length&&eq(ah[i],bh[i]))i++;L.push(game(a,ah[i],i)+' gelöscht')}
+    else L.push('Laufender Spieltag geändert: '+ah.length+' → '+bh.length+' Spiele');
+  }
+  if(!eq(a.players,b.players))L.push('Spieler: '+(b.players||[]).join(', '));
+  const ev=(b.events||[]).length-(a.events||[]).length;
+  if(ev>0&&!neu.length)L.push('Mitspieler gegangen oder dazugekommen');
+  if(a.stake&&!eq(a.stake,b.stake))L.push('Einsatz: Grundeinsatz '+b.stake.base+' €, 100 Punkte = '+b.stake.per100+' €');
+  const as=a.settings||{},bs=b.settings||{},ks=Object.keys(bs).filter(k=>!eq(as[k],bs[k]));
+  if(ks.length)L.push('Einstellung geändert: '+ks.join(', '));
+  if(a.season&&b.season){
+    if(a.season.id!==b.season.id)L.push('Neue laufende Saison „'+b.season.name+'“');
+    else if(a.season.name!==b.season.name)L.push('Saison umbenannt: „'+a.season.name+'“ → „'+b.season.name+'“');
+  }
+  const ap=a.pastSeasons||[],bp=b.pastSeasons||[];
+  if(bp.length<ap.length)L.push('Saison gelöscht');
+  many(bp.filter(x=>{const o=ap.find(y=>y.id===x.id);return o&&o.name!==x.name}),x=>'Frühere Saison umbenannt in „'+x.name+'“');
+  const at=a.appts||[],bt=b.appts||[],tn=x=>'Termin „'+(x.title||'')+'“ am '+fmtDate(x.date);
+  many(bt.filter(x=>!at.some(y=>y.id===x.id)),x=>tn(x)+' angelegt');
+  many(at.filter(x=>!bt.some(y=>y.id===x.id)),x=>tn(x)+' gelöscht');
+  many(bt.filter(x=>{const o=at.find(y=>y.id===x.id);return o&&!eq(o,x)}),x=>tn(x)+' geändert');
+  const am=a.emails||{},bm=b.emails||{},mk=[...new Set([...Object.keys(am),...Object.keys(bm)])].filter(k=>(am[k]||'')!==(bm[k]||''));
+  if(mk.length)L.push('E-Mail-Adresse geändert: '+mk.join(', '));
+  const nn=(b.nameList||[]).filter(x=>!(a.nameList||[]).includes(x));
+  if(a.nameList&&nn.length)L.push('Neuer Name: '+nn.join(', '));
+  return L;
+}
+// Inhalt der Exportdatei: alle Daten samt Protokoll, dazu wer sie wann mit welcher Version erstellt hat
+function exportJson(weg){
+  const info={by:deviceName(),at:new Date().toISOString(),version:APP_VERSION,weg};
+  logAdd('Export-Datei erstellt ('+weg+', Version '+APP_VERSION+')','export');
+  lastSnap=JSON.stringify(S);
+  try{localStorage.setItem(KEY,lastSnap);storeWarn(false)}catch(e){storeWarn(true)}
+  return JSON.stringify({...S,exportInfo:info},null,1);
+}
+const fmtWhen=t=>{const d=new Date(t);return isNaN(d)?'unbekannt':fdate(d)+' Uhr'};
+const exportInfoTxt=n=>{const i=n&&n.exportInfo;return i?'Exportiert von '+(i.by||'unbekannt')+' am '+fmtWhen(i.at)+' (Version '+(i.version||'?')+')':'Ohne Export-Angabe (Datei aus einer älteren Version)'};
+function mergeLog(a,b){
+  const k=l=>l.t+'|'+l.who+'|'+l.txt,seen=new Set(),out=[];
+  [...(a||[]),...(Array.isArray(b)?b:[])].forEach(l=>{if(l&&l.t&&!seen.has(k(l))){seen.add(k(l));out.push(l)}});
+  out.sort((x,y)=>String(x.t).localeCompare(String(y.t)));
+  return out.slice(-1500);
+}
+function openLog(){
+  const list=(S.log||[]).slice().reverse(),icon={export:'📤',import:'📥',undo:'↶'};
+  showSheet(`<h1>🧾 Änderungsprotokoll</h1><p class="muted">Wann was geändert und exportiert wurde, neueste zuerst. Steht in jeder Exportdatei.</p>
+  ${list.length?list.slice(0,400).map(l=>`<div class="logrow"><div><span class="muted">${esc(fmtWhen(l.t))} · ${esc(l.who||'unbekannt')}</span></div><div>${icon[l.kind]||'✏'} ${esc(l.txt)}</div></div>`).join('')+(list.length>400?`<p class="muted">… ${list.length-400} ältere Einträge (stehen in der Exportdatei).</p>`:''):'<div class="banner">Noch keine Einträge.</div>'}
+  <div style="margin-top:12px"><button class="btn sec" onclick="sheetBack()">← Zurück</button></div>`);
+}
+const devNameField=()=>`<label>Dein Name an diesem Gerät (steht im Protokoll und in der Exportdatei)</label><input type="text" value="${esc(deviceName())}" placeholder="z. B. Martin" list="devNames" autocomplete="off" oninput="setDeviceName(this.value)"><datalist id="devNames">${(S.nameList||[]).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+const logButton=()=>`<div style="margin:8px 0"><button class="btn sec" onclick="openLog()">🧾 Änderungsprotokoll</button></div>`;
 const undoBtn=()=>`<button class="btn sec" ${undoStack.length?'':'disabled'} onclick="undo()" title="Letzte Änderung zurücknehmen">↶ Rückgängig${undoStack.length?' ('+undoStack.length+')':''}</button>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const nm=i=>esc(S.players[i]||('Spieler '+(i+1)));
@@ -1597,6 +1679,8 @@ function openSettings(){
   <label>Ablageordner für Import und Export</label>
   <div class="prev" style="margin:4px 0;font-weight:400">${folderLabel()?'Ordner: <b>'+esc(folderLabel())+'</b> – Export speichert dort, Import zeigt die Dateien dort.':'Nicht festgelegt – Standardordner des Geräts (Android: Downloads/SkatLog) bzw. Download-Ordner des Browsers.'}</div>
   ${canPickDir()?`<p class="muted">Tipp: Wähle einen eigenen Unterordner (z. B. „Skat“), nicht „Dokumente“, „Downloads“ oder „Desktop“ selbst – die sperrt der Browser.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="pickDir()">Ordner wählen …</button>${folderLabel()?'<button class="btn sec" onclick="clearDir()">Ordner entfernen</button>':''}</div>`:'<p class="muted">Ein fester Ordner lässt sich nur in Chrome oder Edge am PC wählen. Auf dem Handy und in anderen Browsern bestimmt der Browser den Speicherort (meist „Downloads“).</p>'}
+  ${devNameField()}
+  ${logButton()}
   ${emailSection()}
   ${spSettings()}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn sec" onclick="closeModal()">Schließen</button></div></div></div>`;
@@ -1618,6 +1702,8 @@ function openSettings(){
   <label>Ablageordner für Import und Export</label>
   <div class="prev" style="margin:4px 0;font-weight:400">${folderLabel()?'Ordner: <b>'+esc(folderLabel())+'</b> – Export speichert dort, Import zeigt die Dateien dort.':'Nicht festgelegt – Standardordner des Geräts (Android: Downloads/SkatLog) bzw. Download-Ordner des Browsers.'}</div>
   ${canPickDir()?`<p class="muted">Tipp: Wähle einen eigenen Unterordner (z. B. „Skat“), nicht „Dokumente“, „Downloads“ oder „Desktop“ selbst – die sperrt der Browser.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="pickDir()">Ordner wählen …</button>${folderLabel()?'<button class="btn sec" onclick="clearDir()">Ordner entfernen</button>':''}</div>`:'<p class="muted">Ein fester Ordner lässt sich nur in Chrome oder Edge am PC wählen. Auf dem Handy und in anderen Browsern bestimmt der Browser den Speicherort (meist „Downloads“).</p>'}
+  ${devNameField()}
+  ${logButton()}
   ${emailSection()}
   ${spSettings()}
   ${chk('contraPays','Gewonnenes Spiel: alle anderen Mitspieler bekommen den Spielwert')}
@@ -1728,7 +1814,7 @@ function doCloseDay(send){
   const text=send?summaryText(curDay()):null; // vor dem Zurücksetzen berechnen
   const d=JSON.parse(JSON.stringify({id:Date.now(),season:S.season.id,date:S.dayDate||new Date().toISOString(),players:S.players,hands:S.hands,events:S.events,startDealer:S.startDealer,startRounds:S.startRounds,malQueue:S.malQueue,n:S.n,settings:S.settings,stake:S.stake}));
   S.days.push(d);S.days.sort((a,b)=>new Date(a.date)-new Date(b.date));resetDay();save();closeModal();HOME=true;render();
-  if(send==='wa')waDialog({title:'Nachricht mit den Zahlungen',text,name:exportName(),content:JSON.stringify(S,null,1),mime:'application/json'});
+  if(send==='wa')waDialog({title:'Nachricht mit den Zahlungen',text,name:exportName(),content:exportJson('WhatsApp'),mime:'application/json'});
   else if(send)shareAll(text);
 }// Spieltag durchrechnen (S wird kurz auf den Spieltag umgestellt)
 // Spieltag ohne Einzelspiele (day.imp = {Name: gezahlter Betrag inkl. Grundeinsatz}, z. B. aus Excel): Beträge gelten, Punkte ≈ zurückgerechnet
@@ -2205,7 +2291,7 @@ document.addEventListener('keydown',e=>{const t=e.target;if(!isAugIn(t)||(e.key!
   e.preventDefault();if(!e.repeat)_akn=0;_akn++;augStep(t.id,(e.key==='ArrowUp'?1:-1)*(_akn<=5?1:5))});
 document.addEventListener('keyup',()=>{_akn=0});
 const androidApp=()=>typeof window.AndroidBridge!=='undefined'&&window.AndroidBridge; // läuft in der Android-App (WebView)
-async function exportData(){await saveText(exportName(),JSON.stringify(S,null,1),'application/json')} // alle Daten (Spiele, Saisons, Termine mit Verlauf)
+async function exportData(json){await saveText(exportName(),json||exportJson('Speichern'),'application/json')} // alle Daten (Spiele, Saisons, Termine mit Verlauf)
 async function saveText(name,text,mime){ // Datei in den Ablageordner bzw. als Download speichern
 
   if(androidApp()){androidApp().saveFile(name,text);return} // Android: Datei im Ordner „Downloads“
@@ -2229,15 +2315,15 @@ function lastSummary(){
 }
 // Teilen-Dialog des Geräts (dort die WhatsApp-Gruppe wählen); Datei mit allen Daten wird angehängt
 async function shareAll(text){
-  const json=JSON.stringify(S,null,1);
+  const json=exportJson('Teilen');
   if(androidApp()){androidApp().shareFile(exportName(),json,text);return} // Android: Teilen-Menü mit Datei und Text
   try{
     const file=new File([json],exportName(),{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Skat-Daten',text});return}
-    if(navigator.share){await navigator.share({title:'Skat',text});exportData();return}
+    if(navigator.share){await navigator.share({title:'Skat',text});exportData(json);return}
   }catch(e){if(e&&e.name==='AbortError')return}
   // Fallback (z. B. am PC): Datei speichern und WhatsApp mit dem Text öffnen, Datei dort anhängen
-  exportData();
+  exportData(json);
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
 }
 // Ergebnis per E-Mail: neue E-Mail mit allen Empfängern aus den Einstellungen, Betreff „Ergebnis Skatabend <Datum>“, Text mit den Verlusten und der Exportdatei im Anhang
@@ -2342,14 +2428,14 @@ async function mailMobileGo(){
 }
 // Alle Daten als Text in die Zwischenablage kopieren (z. B. in eine E-Mail oder Notiz einfügen; zurück per Import → „Inhalt einfügen“)
 async function copyData(){
-  const json=JSON.stringify(S,null,1);
+  const json=exportJson('Zwischenablage');
   try{await navigator.clipboard.writeText(json);toast('Alle Daten kopiert ('+Math.round(json.length/1024)+' KB). In E-Mail oder Notiz einfügen; zurück über Import → „Inhalt einfügen“.',7000)}
   catch(e){toast('Kopieren nicht möglich (Zugriff auf die Zwischenablage verweigert).',5000)}
 }
 async function mailResult(){
   const day=S.hands.length?curDay():S.days[S.days.length-1];
   if(!day){toast('Es gibt noch keinen Spieltag zum Senden.');return}
-  const to=mailList(),subject='Ergebnis Skatabend '+fmtDate(day.date),body=summaryText(day),fname=exportName(),json=JSON.stringify(S,null,1);
+  const to=mailList(),subject='Ergebnis Skatabend '+fmtDate(day.date),body=summaryText(day),fname=exportName(),json=exportJson('E-Mail');
   if(!to.length)toast('Keine E-Mail-Adressen hinterlegt (⚙ Einstellungen) – die E-Mail hat dann keine Empfänger.',5000);
   if(androidApp()&&typeof androidApp().sendMail!=='undefined'){androidApp().sendMail(to.join(','),subject,body,fname,json);return}
   const emlName='Ergebnis-Skatabend-'+new Date(day.date).toISOString().slice(0,10)+'.eml';
@@ -2364,8 +2450,10 @@ async function mailResult(){
 function sendTextWhatsApp(text){if(androidApp()){androidApp().shareText(text);return}window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank')}
 function openExport(){
   showSheet(`<h1>Export / Senden</h1><p class="muted">Enthält alle Daten: alle Saisons, alle Spieltage, den laufenden Spieltag sowie alle Termine mit ihrem Änderungsverlauf.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn" onclick="waDialog({title:'Nachricht mit den Zahlungen',text:lastSummary(),name:exportName(),content:JSON.stringify(S,null,1),mime:'application/json'})">💬 An WhatsApp senden (Text + Datei)</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn" onclick="waDialog({title:'Nachricht mit den Zahlungen',text:lastSummary(),name:exportName(),content:exportJson('WhatsApp'),mime:'application/json'})">💬 An WhatsApp senden (Text + Datei)</button>
   <button class="btn" onclick="mailResult()" title="Neue E-Mail mit allen Empfängern aus den Einstellungen, Ergebnis-Text und Datei">✉ Per E-Mail senden</button>${androidApp()?'':'<button class="btn sec" onclick="copyData()" title="Alle Daten als Text in die Zwischenablage">📋 Datei-Inhalt kopieren</button>'}</div>
+  ${devNameField()}
+  ${logButton()}
   <label>Vorschau des Textes</label><pre style="white-space:pre-wrap;background:var(--chip);padding:10px;border-radius:8px;font:13px/1.4 inherit">${esc(lastSummary())}</pre>
   <button class="btn sec" onclick="closeModal()">Schließen</button>`);
 }
@@ -2376,7 +2464,7 @@ function openImport(){
   if(A&&A.listBackups){try{_bk=JSON.parse(A.listBackups())}catch(e){_bk=[]}}
   const fmt=n=>n>1024?Math.round(n/1024)+' KB':n+' B';
   showSheet(`<h1>Daten importieren</h1>
-  <p class="muted"><b>Führt</b> den Inhalt einer Skat-Datei (.json) mit den vorhandenen Daten <b>zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei vorhandenen Daten etwas geändert, wirst du gewarnt und bestätigst das einzeln (pro Spieltag). Sichere vorher mit „Export / Senden“.</p>
+  <p class="muted"><b>Führt</b> den Inhalt einer Skat-Datei (.json) mit den vorhandenen Daten <b>zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei vorhandenen Daten etwas geändert, wirst du gewarnt und bestätigst das einzeln oder alle zusammen. Im nächsten Fenster kannst du stattdessen auch alles löschen und durch die Datei ersetzen. Sichere vorher mit „Export / Senden“.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn sec" onclick="closeModal()">← Zurück</button>${!A&&typeof window.showOpenFilePicker!=='function'?`<label class="btn" style="cursor:pointer">📂 Datei wählen …<input type="file" accept=".json,application/json,text/plain" style="display:none" onchange="importFile(this)"></label>`:`<button class="btn" onclick="importData()">📂 ${A?'Dateiauswahl des Geräts':'Datei wählen'} …</button>`}${A?'<button class="btn sec" onclick="pickDir()">📁 Ordner wählen …</button>':''}</div>
   ${A?(_bk.length?`<label>Gesicherte Dateien ${folderLabel()?'im Ordner „'+esc(folderLabel())+'“':'in Downloads/SkatLog'} (antippen zum Laden)</label>`+_bk.map((f,i)=>`<div class="hit" onclick="importBackup(${i})"><b>${esc(f.name)}</b> <span class="muted">· ${fmt(f.size)}${f.date?' · '+esc(f.date):''}</span></div>`).join(''):`<p class="muted">${folderLabel()?'Im Ordner „'+esc(folderLabel())+'“ liegen keine .json-Dateien.':'Im Standardordner liegen noch keine gesicherten Dateien.'} Wähle über „📁 Ordner wählen“ den Ordner mit deinen Sicherungen.</p>`):''}
   <details style="margin-top:8px"><summary>Ohne Dateiauswahl: Inhalt einfügen</summary>
@@ -2487,15 +2575,64 @@ function loadImport(text){
   const nothing=!add.length&&!P.conf.length;
   showSheet(`<h1>Daten zusammenführen</h1>
   <p class="muted">Die Datei wird mit den vorhandenen Daten abgeglichen. Neues wird <b>hinzugefügt</b>, vorhandene Daten bleiben <b>unverändert</b> – außer du bestätigst unten ausdrücklich eine Änderung.</p>
+  <div class="prev" style="margin:6px 0;font-weight:400">📄 ${esc(exportInfoTxt(nS))}</div>
   <label>Wird hinzugefügt</label>
   ${add.length?`<ul style="margin:4px 0;padding-left:20px">${add.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="muted">Nichts Neues in der Datei.</p>'}
   <p class="muted">${P.same} vorhandene(r) Spieltag(e) sind in der Datei identisch (nichts zu tun). Einstellungen und Einsatz dieser App bleiben unverändert.</p>
   ${P.embed.length?`<div class="banner orange" style="margin:8px 0">❓ <b>Saison-Zuordnung:</b> Neue Spieltage gehören nicht zur laufenden Saison „${esc(P.curName)}“. Sollen sie dort eingebettet werden?</div>${P.embed.map((g,k)=>`<label class="chk"><input type="checkbox" id="impe${k}"> ${g.days.length} Spieltag(e) (${esc(g.days.slice(0,6).map(d=>fmtDate(d.date)).join(', '))}${g.days.length>6?' …':''}) aus der Saison „${esc(g.name)}“ in die laufende Saison „${esc(P.curName)}“ einbetten</label><div class="muted" style="margin:0 0 8px 28px">Ohne Häkchen bleiben sie in der Saison „${esc(g.name)}“ (wird bei Bedarf als frühere Saison angelegt).</div>`).join('')}`:''}
   ${missHtml(P.miss,'nach dem Import')}
   ${P.conf.length?`<div class="banner orange" style="margin:8px 0">⚠ <b>Achtung:</b> ${P.conf.length} vorhandene(r) Eintrag/Einträge unterscheiden sich von der Datei. <b>Ohne Häkchen bleibt der aktuelle Stand erhalten.</b> Mit Häkchen wird er durch die Datei <b>ersetzt</b> (danach „↶ Rückgängig“ möglich).</div>
-  ${P.conf.map((c,k)=>`<label class="chk"><input type="checkbox" id="impc${k}"> <b>${esc(c.title)}</b> durch die Datei ersetzen</label><div class="muted" style="margin:0 0 8px 28px">${esc(c.info)}</div>`).join('')}`:''}
+  ${P.conf.length>1?`<label class="chk"><input type="checkbox" id="impAll" onchange="impAllToggle()"> <b>Alle ${P.conf.length} Änderungen auf einmal freigeben</b></label>
+  <div id="impAllBox" class="banner orange" style="display:none;margin:6px 0">⚠ <b>Warnung:</b> Alle ${P.conf.length} vorhandenen Einträge werden durch den Stand der Datei ersetzt. Deine eigenen Angaben darin gehen verloren.<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn bad" onclick="impAllYes()">Ja, alle ${P.conf.length} freigeben</button><button class="btn sec" onclick="impAllSet(false)">Nein</button></div></div>
+  <div id="impAllMsg" class="muted" role="status" style="margin-bottom:8px"></div>`:''}
+  ${P.conf.map((c,k)=>`<label class="chk"><input type="checkbox" id="impc${k}" onchange="if(!this.checked)impAllReset()"> <b>${esc(c.title)}</b> durch die Datei ersetzen</label><div class="muted" style="margin:0 0 8px 28px">${esc(c.info)}</div>`).join('')}`:''}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn" id="impGo" onclick="applyImport()" ${nothing?'disabled':''}>✔ Zusammenführen</button><button class="btn sec" onclick="_pendingImport=null;_impPlan=null;openImport()">← Abbrechen</button></div>
-  <p class="muted">Sicherer: vorher mit „Export / Senden“ sichern.</p>`);
+  <p class="muted">Sicherer: vorher mit „Export / Senden“ sichern.</p>
+  <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><button class="btn bad" onclick="impReplaceAsk()">🗑 Alles löschen und durch die Datei ersetzen …</button></div>`);
+}
+// alle Änderungen auf einmal: erst Warnung, dann zusätzliche Bestätigung
+function impAllReset(){const a=document.getElementById('impAll');if(a)a.checked=false;const m=document.getElementById('impAllMsg');if(m)m.textContent=''}
+function impAllSet(on){
+  _impPlan.conf.forEach((c,k)=>{const e=document.getElementById('impc'+k);if(e)e.checked=on});
+  document.getElementById('impAllBox').style.display='none';
+  if(!on)impAllReset();
+}
+function impAllToggle(){
+  if(document.getElementById('impAll').checked){const b=document.getElementById('impAllBox');b.style.display='';b.scrollIntoView({block:'nearest'})}
+  else impAllSet(false);
+}
+function impAllYes(){
+  impAllSet(true);
+  document.getElementById('impAllMsg').textContent='✔ Alle '+_impPlan.conf.length+' Änderungen freigegeben. Übernommen werden sie erst mit „Zusammenführen“.';
+}
+// „Alles ersetzen“ wie bis Version 1.31: alle Daten werden gelöscht und durch die Datei ersetzt (das Protokoll bleibt erhalten)
+const dataSum=s=>`${(s.days||[]).length} abgeschlossene Spieltage in ${(s.pastSeasons||[]).length+1} Saison(s)${(s.hands||[]).length?', laufender Spieltag mit '+s.hands.length+' Spielen':''}, ${(s.appts||[]).length} Termine`;
+function impReplaceAsk(){
+  const nS=_pendingImport;if(!nS)return;
+  showSheet(`<h1>⚠ Achtung: Alles wird ersetzt</h1>
+  <div class="banner orange" style="margin:8px 0"><b>Alle Daten in dieser App werden gelöscht</b> und durch den Inhalt der Datei ersetzt: Spieltage, Saisons, laufender Spieltag, Termine und Einstellungen. Was nicht in der Datei steht, ist danach weg.</div>
+  <table style="margin:6px 0"><tbody><tr><td>Jetzt in der App</td><td>${dataSum(S)}</td></tr><tr><td>Neu aus der Datei</td><td><b>${dataSum(nS)}</b><br><span class="muted">${esc(exportInfoTxt(nS))}</span></td></tr></tbody></table>
+  <div style="margin:8px 0"><button class="btn sec" onclick="exportData()">💾 Vorher meinen Stand sichern</button></div>
+  <label class="chk"><input type="checkbox" id="impOk" onchange="document.getElementById('impRepGo').disabled=!this.checked"> Ja, ich habe verstanden: alle aktuellen Daten werden gelöscht.</label>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn bad" id="impRepGo" disabled onclick="applyReplace()">Alles löschen und ersetzen</button><button class="btn sec" onclick="sheetBack()">← Abbrechen</button></div>
+  <p class="muted">„↶ Rückgängig“ nimmt es zurück, solange die App offen bleibt.</p>`);
+}
+function applyReplace(){
+  if(!_pendingImport)return;
+  const before=S;
+  try{
+    const n=jcl(_pendingImport),info=exportInfoTxt(n);delete n.exportInfo;
+    n.settings={...DEF,...n.settings,...FIX};n.events=n.events||[];n.days=n.days||[];n.stake=n.stake||{base:25,per100:0.5};
+    n.season=n.season||{id:1,name:'Saison 1',start:new Date().toISOString()};n.pastSeasons=n.pastSeasons||[];
+    n.days.forEach(d=>{if(d.season==null)d.season=n.season.id});n.nameList=n.nameList||[...NAMES];
+    n.emails=n.emails&&Object.keys(n.emails).length?n.emails:before.emails||{};
+    n.log=mergeLog(before.log,n.log);
+    S=n;apptEnsure();padPlayers();
+    logCtx='Ersetzt: ';
+    logAdd('Alle Daten gelöscht und durch Datei ersetzt ('+info+'). Vorher: '+dataSum(before),'import');
+    save();logCtx='';
+    _pendingImport=null;_impPlan=null;closeModal();render();toast('Alle Daten ersetzt – „↶ Rückgängig“ nimmt es zurück',7000);
+  }catch(e){logCtx='';S=before;toast('Import fehlgeschlagen – nichts geändert ('+(e&&e.message||e)+')',6000)}
 }
 // laufenden Spieltag aus der Datei übernehmen
 function adoptCur(n){
@@ -2536,8 +2673,11 @@ function applyImport(){
     S.settings={...DEF,...S.settings,...FIX};
     const n=P.addDays.length,r=yes.filter(Boolean).length;
     _pendingImport=null;_impPlan=null;
-    save();closeModal();render();toast('Zusammengeführt: '+n+' neue(r) Spieltag(e)'+(P.adoptCur?', laufender Spieltag':'')+(r?', '+r+' Änderung(en) übernommen':'')+(embSet.size?', eingebettet in „'+S.season.name+'“':'')+' – „↶ Rückgängig“ nimmt es zurück',7000);
-  }catch(e){toast('Import fehlgeschlagen – nichts geändert ('+(e&&e.message||e)+')',6000)}
+    S.log=mergeLog(S.log,nS.log);
+    logAdd('Datei zusammengeführt ('+exportInfoTxt(nS)+'): '+n+' neue Spieltage, '+r+' Änderung(en) übernommen','import');
+    logCtx='Import: ';
+    save();logCtx='';closeModal();render();toast('Zusammengeführt: '+n+' neue(r) Spieltag(e)'+(P.adoptCur?', laufender Spieltag':'')+(r?', '+r+' Änderung(en) übernommen':'')+(embSet.size?', eingebettet in „'+S.season.name+'“':'')+' – „↶ Rückgängig“ nimmt es zurück',7000);
+  }catch(e){logCtx='';toast('Import fehlgeschlagen – nichts geändert ('+(e&&e.message||e)+')',6000)}
 }
 // Testdaten: index.html#demo62 füllt den laufenden Spieltag mit 62 zufälligen Spielen (ersetzt den laufenden Spieltag!)
 function fillDemo(count,np,silent){
@@ -2946,7 +3086,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.33.4',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-27';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.34.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -3104,8 +3244,24 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <li>Die <b>Statistik</b> zeigt je Spieler: Spiele, Gewinnquote, Grand/Farbe/Null, Ramsch, Buben, Ansagen, Malenko, Geld. Wählbar für einen Spieltag, eine Saison oder alle.</li></ul>`},
 {id:'daten',t:'Daten sichern, senden, rückgängig',h:`<ul><li>Alle Daten liegen lokal im Browser. Sichere sie regelmäßig über <b>Export / Senden</b>: <b>An WhatsApp senden (Text + Datei)</b> oder <b>Per E-Mail senden</b> (neue E-Mail an alle Empfänger aus den Einstellungen, mit Ergebnis-Text und Datei im Anhang). Die Datei enthält alle Daten, auch die E-Mail-Adressen.</li>
 <li><b>🏠</b> oben links führt auf jeder Seite zum Startbildschirm.</li>
-<li><b>Import</b> lädt eine gespeicherte Datei und <b>führt sie mit den vorhandenen Daten zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei einem vorhandenen Spieltag etwas anders, wirst du gewarnt und bestätigst jeden Spieltag einzeln (ohne Häkchen bleibt er unverändert).</li>
-<li><b>↶ Rückgängig</b> gilt, solange die Seite offen ist.</li></ul>`}
+<li><b>Import</b> lädt eine gespeicherte Datei und <b>führt sie mit den vorhandenen Daten zusammen</b>: Neue Spieltage, Termine usw. werden hinzugefügt. Würde bei einem vorhandenen Spieltag etwas anders, wirst du gewarnt und bestätigst jeden Eintrag einzeln oder alle zusammen (ohne Häkchen bleibt er unverändert). Alle Haken und Knöpfe sind unten unter „Import und Protokoll“ erklärt.</li>
+<li><b>↶ Rückgängig</b> gilt, solange die Seite offen ist.</li></ul>`},
+{id:'import',t:'Import und Protokoll: was die Haken und Knöpfe auslösen',h:`<p>Weg: <b>Export / Senden</b> erzeugt die Datei, <b>Import</b> lädt sie. Nach der Dateiwahl erscheint das Fenster <b>„Daten zusammenführen“</b>. <b>Ein Haken allein ändert noch nichts.</b> Geändert wird erst mit „✔ Zusammenführen“ oder „Alles löschen und ersetzen“.</p>
+<p><b>Oben im Fenster:</b> wer die Datei wann mit welcher Version exportiert hat. Bei Dateien aus älteren Versionen steht dort „Ohne Export-Angabe“.</p>
+<table><thead><tr><th>Haken / Knopf</th><th>Das passiert</th></tr></thead><tbody>
+<tr><td><b>… in die laufende Saison einbetten</b> (nur wenn Spieltage aus einer anderen Saison kommen)</td><td>Mit Haken: Die neuen Spieltage zählen zur laufenden Saison. Ohne Haken: Sie bleiben in ihrer Saison.</td></tr>
+<tr><td><b>… durch die Datei ersetzen</b> (je ein Haken pro abweichendem Eintrag)</td><td>Mit Haken: Genau dieser Eintrag (Spieltag, Termin, Saisonname, E-Mail-Adresse, laufender Spieltag) bekommt den Stand der Datei. Ohne Haken: Dein Stand bleibt.</td></tr>
+<tr><td><b>Alle Änderungen auf einmal freigeben</b> (ab zwei abweichenden Einträgen)</td><td>Zeigt eine <b>rote Warnung</b>. Erst „Ja, alle … freigeben“ setzt alle Ersetzen-Haken. „Nein“ setzt keinen. Haken entfernen nimmt alle wieder heraus. Die Saison-Haken gehören nicht dazu.</td></tr>
+<tr><td><b>✔ Zusammenführen</b></td><td>Neues wird hinzugefügt, angehakte Einträge werden ersetzt, alles andere bleibt. Nichts wird gelöscht.</td></tr>
+<tr><td><b>← Abbrechen</b></td><td>Zurück zum Import. Nichts wird geändert.</td></tr>
+<tr><td><b>🗑 Alles löschen und durch die Datei ersetzen …</b></td><td>Öffnet nur das Warnfenster mit dem Vergleich „Jetzt in der App“ und „Neu aus der Datei“. Noch wird nichts gelöscht.</td></tr>
+<tr><td>Im Warnfenster: <b>💾 Vorher meinen Stand sichern</b></td><td>Speichert deine jetzigen Daten als Datei.</td></tr>
+<tr><td>Im Warnfenster: Haken <b>Ja, ich habe verstanden</b></td><td>Macht den Knopf darunter erst anklickbar.</td></tr>
+<tr><td>Im Warnfenster: <b>Alles löschen und ersetzen</b></td><td><b>Löscht alle Daten der App</b> (Spieltage, Saisons, laufender Spieltag, Termine, Einstellungen) und übernimmt die Datei. Das Änderungsprotokoll bleibt erhalten. E-Mail-Adressen bleiben nur, wenn die Datei keine enthält.</td></tr>
+<tr><td><b>↶ Rückgängig</b></td><td>Nimmt den Import zurück, solange die App offen ist.</td></tr>
+</tbody></table>
+<p><b>Änderungsprotokoll</b> (⚙ Einstellungen oder Export / Senden → „🧾 Änderungsprotokoll“): zeigt, wann wer was geändert, importiert, zurückgenommen oder exportiert hat. Es steht in jeder Exportdatei und wird beim Import mit deinem Protokoll zusammengeführt. „Export-Datei erstellt“ heißt: Die Datei wurde erzeugt, nicht unbedingt auch abgeschickt.</p>
+<p><b>Dein Name an diesem Gerät</b> (⚙ Einstellungen oder Export / Senden): Unter diesem Namen stehen deine Änderungen und Exporte im Protokoll. Ohne Namen steht dort „unbekannt“. Der Name bleibt auf diesem Gerät, auch nach „Alles ersetzen“. Das Protokoll beginnt mit Version 1.34.0, ältere Änderungen sind nicht enthalten.</p>`}
 ];
 // Edge lässt Webseiten keine edge://-Seiten öffnen, deshalb wird die Adresse kopiert (Rückmeldung direkt unter dem Knopf)
 function edgeBtn(url,label){return `<button type="button" class="btn sec" data-copy="${url}" onclick="copyAddr(this)">📋 ${label||'Adresse kopieren'}</button><span role="status" style="display:block;margin:4px 0;overflow-wrap:anywhere;user-select:all">${url}</span>`}
@@ -3154,7 +3310,7 @@ const HELP=[
 <li><b>Web-Version (PC, iPhone, iPad, Android im Browser):</b> Eine Web-App kann keine E-Mail mit Anhang und Empfängern zugleich öffnen. Bei „Per E-Mail senden“ erklärt ein Fenster den Ablauf. <b>Unter Windows</b> speichert die Web-Version einen fertigen <b>.eml-Entwurf</b> (Empfänger, Betreff, Text, Anhang), den du über „Datei öffnen“ im Download-Hinweis startest; er öffnet das Programm, das für .eml-Dateien eingestellt ist. Das Teilen-Fenster („Freigeben“) und der Mail-Link bieten unter Windows nur das neue Outlook an. Auf <b>Mac und Linux</b> gibt es zusätzlich den Teilen-Dialog mit Anhang. Der andere Weg: Die <b>Datei wird im Download-Ordner</b> (bzw. im gewählten Ablageordner) <b>gespeichert</b> und dein <b>Mailprogramm öffnet sich von selbst</b> mit einer <b>E-Mail ohne Anhang</b> (Empfänger, Betreff, Text). Am PC fragt der Browser beim ersten Mal, ob das Mailprogramm geöffnet werden darf; ein Standard-Mailprogramm muss eingerichtet sein. <b>Den Anhang hängst du selbst an</b> (Büroklammer → Dateien/Downloads). Das Standard-Mailprogramm legst du am iPhone unter Einstellungen → Apps → Mail → „Standard-Mail-App“ fest. <b>iPhone/iPad:</b> Dort kann die Web-App keine Datei in den Download-Ordner legen. Es gibt deshalb „E-Mail mit Datei (Teilen-Menü → Mail)“, die Datei hängt sofort an (die Empfänger werden kopiert), und „E-Mail ohne Datei“. Die Android-<b>App</b> (APK) hängt die Datei dagegen selbst an. „Datei-Inhalt kopieren“ im Export legt alle Daten als Text in die Zwischenablage.</li></li></ul>
 <p><b>Es öffnet sich das falsche Outlook?</b> Auf manchen PCs sind das <b>neue Outlook</b> („Outlook for Windows“) und das <b>klassische Outlook</b> (Office) gleichzeitig installiert, beide heißen in der Liste „Outlook“. Windows hat getrennte Standards für <b>Links „mailto“</b> (so öffnet sich die E-Mail ohne Anhang) und für <b>Dateien „.eml“</b> (so öffnet sich der Entwurf mit Anhang). Prüfe beide: Einstellungen → Apps → Standard-Apps → „Outlook“ suchen, dort das richtige der beiden Outlook wählen und bei <b>MAILTO</b> sowie <b>.eml</b> jeweils dieses eintragen (neues Outlook: „Outlook“ mit dem neuen Symbol, klassisches: „Outlook (klassisch)“). Im klassischen Outlook geht das auch über Datei → Optionen → Erweitert → „Als Standard festlegen“. Edge hat zusätzlich eigene Einstellungen für Links: Adresszeile <b>edge://settings/content/handlers</b> aufrufen und eingetragene Mail-Dienste entfernen. Mit dem <b>.eml-Entwurf</b> umgehst du das Problem, er öffnet sich im Programm für .eml-Dateien.</p>
 <p>Empfänger, Betreff („Ergebnis Skatabend &lt;Datum&gt;“), Ergebnis-Text und Datei kommen immer aus der App. Die Adressen trägst du unter <b>⚙</b> zu jedem Namen ein, eine falsche änderst du dort im Feld des Namens.</p>`},
-{id:'bedienung-teil',t:'6. Bedienung des Programms',h:subHTML(['bedienung','spieler','wechsel','termine','auswertung','geld','daten'])},
+{id:'bedienung-teil',t:'6. Bedienung des Programms',h:subHTML(['bedienung','spieler','wechsel','termine','auswertung','geld','daten','import'])},
 {id:'regeln',t:'7. Skatregeln',h:`<p class="muted">Offizielle Regeln (ISkO) und Hausregeln der Runde. Bock, Hirsch, Geweih, Ramsch, Schiebe, Spitze und Malenko sind Hausregeln.</p>`+subHTML(['spielarten','spielwert','zaehlwerte','spitze','ouvert','schiebe','gewinn','kontra','wertung','bock','ramsch','malenko'])},
 // Fehlerbehebung: jede neue Fehlerbeschreibung des Nutzers hier als eigenen Eintrag (<h4 class="hsub">) ergänzen
 {id:'fehler',t:'8. Fehlerbehebung',h:`<h4 class="hsub">Die Daten sind nach dem Schließen weg (Edge am PC oder Laptop)</h4>
