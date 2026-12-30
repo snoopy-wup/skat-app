@@ -354,7 +354,7 @@ const NAMEKEY='skat-geraet-name'; // Name der Person an diesem Gerät (nicht Tei
 function deviceName(){try{return localStorage.getItem(NAMEKEY)||''}catch(e){return ''}}
 function setDeviceName(v){try{localStorage.setItem(NAMEKEY,String(v).trim())}catch(e){}}
 function logAdd(txt,kind){S.log=Array.isArray(S.log)?S.log:[];S.log.push({t:new Date().toISOString(),who:deviceName(),kind:kind||'change',txt:logCtx+txt});if(S.log.length>1500)S.log.splice(0,S.log.length-1500)}
-const dataOnly=o=>{const r={...o};delete r.log;return JSON.stringify(r)};
+const dataOnly=o=>{const r={...o};delete r.log;delete r.logReset;return JSON.stringify(r)};
 function save(){
   if(lastSnap!==null){
     const old=JSON.parse(lastSnap);
@@ -379,11 +379,11 @@ function storeWarn(on){
 }
 function undo(){
   if(!undoStack.length)return;
-  const prev=undoStack.pop(),now=S,log=S.log;
+  const prev=undoStack.pop(),now=S,log=S.log,reset=S.logReset;
   S=JSON.parse(prev);
   S.settings={...DEF,...S.settings,...FIX};S.events=S.events||[];S.days=S.days||[];S.stake=S.stake||{base:25,per100:0.5};
   S.season=S.season||{id:1,name:'Saison 1',start:new Date().toISOString()};S.pastSeasons=S.pastSeasons||[];S.nameList=S.nameList||[...NAMES];S.emails=S.emails||{};
-  apptEnsure();S.log=log||[];
+  apptEnsure();S.log=log||[];if(reset)S.logReset=reset;
   let was=[];try{was=describeChanges(now,S)}catch(e){}
   logAdd('↶ Rückgängig'+(was.length?': '+was.join('; '):''),'undo');
   lastSnap=JSON.stringify(S);
@@ -447,8 +447,10 @@ function mergeLog(a,b){
   out.sort((x,y)=>String(x.t).localeCompare(String(y.t)));
   return out.slice(-1500);
 }
+// Einträge aus Dateien, die älter als das letzte Zurücksetzen sind, bleiben draußen
+const afterReset=(l,t)=>Array.isArray(l)?l.filter(x=>x&&(!t||String(x.t)>t)):[];
 function openLog(){
-  const list=(S.log||[]).slice().reverse(),icon={export:'📤',import:'📥',undo:'↶'};
+  const list=(S.log||[]).slice().reverse(),icon={export:'📤',import:'📥',undo:'↶',reset:'🗑'};
   showSheet(`<h1>🧾 Änderungsprotokoll</h1><p class="muted">Wann was geändert und exportiert wurde, neueste zuerst. Steht in jeder Exportdatei.</p>
   ${list.length?list.slice(0,400).map(l=>`<div class="logrow"><div><span class="muted">${esc(fmtWhen(l.t))} · ${esc(l.who||'unbekannt')}</span></div><div>${icon[l.kind]||'✏'} ${esc(l.txt)}</div></div>`).join('')+(list.length>400?`<p class="muted">… ${list.length-400} ältere Einträge (stehen in der Exportdatei).</p>`:''):'<div class="banner">Noch keine Einträge.</div>'}
   <div style="margin-top:12px"><button class="btn sec" onclick="sheetBack()">← Zurück</button></div>`);
@@ -854,7 +856,7 @@ function navBar(back,page){
   // ✕ schließt nur das aktuelle Fenster (Fenster: zurück zur Seite darunter; Spielseite/Einrichtung: zurück zum Start); nur auf der ersten Seite (Startbildschirm) beendet es die App
   const x=page?(back?'goHome()':'quitApp()'):'closeModal()',xt=page&&!back?'Anwendung schließen':'Fenster schließen';
   const bk=back&&!page?`<button class="nb" onclick="${back}" title="Zurück" aria-label="Zurück">←</button>`:'';
-  return `<div class="navbar${page?' pg':''}"><span class="nbl"><button class="nb" onclick="goHome()" title="Startbildschirm" aria-label="Startbildschirm">🏠</button>${bk}</span><span class="nbio"><button class="nb" onclick="openFolderSettings()" title="Einstellungen: Ordner für Import und Export" aria-label="Einstellungen">⚙</button></span><button class="nb" onclick="${x}" title="${xt}" aria-label="${xt}">✕</button></div>`}
+  return `<div class="navbar${page?' pg':''}"><span class="nbl"><button class="nb" onclick="goHome()" title="Startbildschirm" aria-label="Startbildschirm">🏠</button>${bk}</span><span class="nbio"><button class="nb" onclick="gearClick()" title="Einstellungen: Ordner für Import und Export" aria-label="Einstellungen">⚙</button></span><button class="nb" onclick="${x}" title="${xt}" aria-label="${xt}">✕</button></div>`}
 function toggleVeto(v){
   F.veto=v;F.passe=v?F.passe:F.passe;
   if(v){
@@ -1682,6 +1684,38 @@ function vsHear(t){
 /* ---------- Einstellungen ---------- */
 let SETONLY=false; // true: ⚙ aus der Leiste zeigt nur die Ordnerwahl für Import und Export
 function openFolderSettings(){SETONLY=true;openSettings()}
+// Im Import-Fenster öffnet ein Doppelklick auf ⚙ das Zurücksetzen des Änderungsprotokolls (mit Passwort); ein einfacher Klick wartet dort kurz ab
+let gearTimer=null;
+function gearClick(){
+  if(!/<h1>Daten (importieren|zusammenführen)<\/h1>/.test(document.getElementById('modal').innerHTML)){openFolderSettings();return}
+  if(gearTimer){clearTimeout(gearTimer);gearTimer=null;logResetAsk();return}
+  gearTimer=setTimeout(()=>{gearTimer=null;if(document.getElementById('modal').innerHTML.trim())openFolderSettings()},450);
+}
+const LOGPW='Admin'; // nur Schutz vor versehentlichem Löschen, keine echte Sicherheit (steht im Quelltext)
+function logResetAsk(){
+  showSheet(`<h1>🔒 Protokoll zurücksetzen</h1>
+  <p>Passwort eingeben, um das Änderungsprotokoll zu löschen.</p>
+  <input type="password" id="logPw" autocomplete="off" aria-label="Passwort" onkeydown="if(event.key==='Enter'){event.preventDefault();logResetCheck()}">
+  <div id="logPwMsg" class="lost" role="alert" style="margin:6px 0"></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="logResetCheck()">Weiter</button><button class="btn sec" onclick="sheetBack()">Abbrechen</button></div>`);
+  const e=document.getElementById('logPw');if(e)e.focus();
+}
+function logResetCheck(){
+  const e=document.getElementById('logPw');if(!e)return;
+  if(e.value!==LOGPW){document.getElementById('logPwMsg').textContent='⛔ Falsches Passwort – nichts gelöscht.';e.value='';e.focus();return}
+  e.value='';
+  document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet wide">${navBar('closeModal()')}<h1>⚠ Protokoll wirklich löschen?</h1>
+  <div class="banner orange" role="alert" style="margin:8px 0">Alle <b>${(S.log||[]).length} Einträge</b> des Änderungsprotokolls werden gelöscht. Das lässt sich <b>nicht</b> zurücknehmen. Spieldaten bleiben unverändert.</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="exportData()">💾 Vorher sichern</button><button class="btn bad" onclick="logReset()">Protokoll endgültig löschen</button><button class="btn sec" onclick="closeModal()">Abbrechen</button></div></div></div>`;
+}
+function logReset(){
+  const n=(S.log||[]).length;
+  S.log=[];S.logReset=new Date().toISOString(); // ältere Einträge kommen auch durch spätere Importe nicht zurück
+  logAdd('Änderungsprotokoll zurückgesetzt ('+n+' Einträge gelöscht)','reset');
+  lastSnap=JSON.stringify(S);
+  try{localStorage.setItem(KEY,lastSnap);storeWarn(false)}catch(e){storeWarn(true)}
+  closeModal();render();toast('Änderungsprotokoll gelöscht ('+n+' Einträge)',6000);
+}
 // E-Mail-Adresse je Name (für den Versand des Ergebnisses); wird nur in den Daten/der Exportdatei gespeichert
 function setEmail(i,v){const n=S.nameList[i];if(n==null)return;v=String(v||'').trim();if(v)S.emails[n]=v;else delete S.emails[n];save()}
 const mailList=()=>[...new Set(S.nameList.map(n=>String((S.emails||{})[n]||'').trim()).filter(x=>/.@./.test(x)))];
@@ -2647,7 +2681,8 @@ function applyReplace(){
     n.season=n.season||{id:1,name:'Saison 1',start:new Date().toISOString()};n.pastSeasons=n.pastSeasons||[];
     n.days.forEach(d=>{if(d.season==null)d.season=n.season.id});n.nameList=n.nameList||[...NAMES];
     n.emails=n.emails&&Object.keys(n.emails).length?n.emails:before.emails||{};
-    n.log=mergeLog(before.log,n.log);
+    n.log=mergeLog(before.log,afterReset(n.log,before.logReset));
+    if(before.logReset)n.logReset=before.logReset;else delete n.logReset;
     S=n;apptEnsure();padPlayers();
     logCtx='Ersetzt: ';
     logAdd('Alle Daten gelöscht und durch Daten aus '+impSrcTxt()+' ersetzt ('+info+'). Vorher: '+dataSum(before),'import');
@@ -2694,7 +2729,7 @@ function applyImport(){
     S.settings={...DEF,...S.settings,...FIX};
     const n=P.addDays.length,r=yes.filter(Boolean).length;
     _pendingImport=null;_impPlan=null;
-    S.log=mergeLog(S.log,nS.log);
+    S.log=mergeLog(S.log,afterReset(nS.log,S.logReset));
     logAdd('Daten aus '+impSrcTxt()+' zusammengeführt ('+exportInfoTxt(nS)+'): '+n+' neue Spieltage, '+r+' Änderung(en) übernommen','import');
     logCtx='Import: ';
     save();logCtx='';closeModal();render();toast('Zusammengeführt: '+n+' neue(r) Spieltag(e)'+(P.adoptCur?', laufender Spieltag':'')+(r?', '+r+' Änderung(en) übernommen':'')+(embSet.size?', eingebettet in „'+S.season.name+'“':'')+' – „↶ Rückgängig“ nimmt es zurück',7000);
@@ -3107,7 +3142,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.35.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.36.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
