@@ -453,7 +453,22 @@ function openLog(){
   ${list.length?list.slice(0,400).map(l=>`<div class="logrow"><div><span class="muted">${esc(fmtWhen(l.t))} · ${esc(l.who||'unbekannt')}</span></div><div>${icon[l.kind]||'✏'} ${esc(l.txt)}</div></div>`).join('')+(list.length>400?`<p class="muted">… ${list.length-400} ältere Einträge (stehen in der Exportdatei).</p>`:''):'<div class="banner">Noch keine Einträge.</div>'}
   <div style="margin-top:12px"><button class="btn sec" onclick="sheetBack()">← Zurück</button></div>`);
 }
-const devNameField=()=>`<label>Dein Name an diesem Gerät (steht im Protokoll und in der Exportdatei)</label><input type="text" value="${esc(deviceName())}" placeholder="z. B. Martin" list="devNames" autocomplete="off" oninput="setDeviceName(this.value)"><datalist id="devNames">${(S.nameList||[]).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+const devNameField=()=>`<label for="devName">Dein Name an diesem Gerät (steht im Protokoll und in der Exportdatei)</label><input type="text" id="devName" value="${esc(deviceName())}" placeholder="z. B. Martin" list="devNames" autocomplete="off" oninput="setDeviceName(this.value);devNameState()"><datalist id="devNames">${(S.nameList||[]).map(n=>`<option value="${esc(n)}">`).join('')}</datalist><div id="devNameMsg" role="status" class="${deviceName()?'muted':'lost'}" style="margin:2px 0 8px">${devNameTxt()}</div>`;
+const devNameTxt=()=>deviceName()?'✔ Gespeichert: '+esc(deviceName()):'⛔ Noch kein Name: ohne ihn gibt es keinen neuen Spieltag und keinen Export.';
+// Hinweis direkt auf der Startseite, solange kein Name eingetragen ist
+function homeNameWarn(){return `<div id="homeNameWarn" class="banner orange" role="alert" style="margin:0 0 12px;text-align:center;font-weight:700;font-size:16px;${deviceName()?'display:none':''}">⛔ Noch kein Name eingetragen: <u>Kein neuer Spieltag und kein Export möglich.</u><br><span style="font-weight:400">Wo? ⚙ Einstellungen, ganz oben „Dein Name an diesem Gerät“.</span><br><button class="btn" style="margin-top:8px" onclick="gotoName()">⚙ Jetzt Namen eintragen</button></div>`}
+function devNameState(){const b=document.getElementById('homeNameWarn');if(b)b.style.display=deviceName()?'none':'';const m=document.getElementById('devNameMsg');if(m){m.innerHTML=devNameTxt();m.className=deviceName()?'muted':'lost'}}
+// Ohne Namen an diesem Gerät: kein neuer Spieltag und kein Export
+function needName(was){
+  if(deviceName())return false;
+  showSheet(`<h1>⛔ Zuerst deinen Namen eintragen</h1>
+  <div class="banner orange" role="alert" style="margin:8px 0;font-size:17px;font-weight:700">${was} geht erst, wenn an diesem Gerät ein Name eingetragen ist. Es wurde nichts ausgeführt.</div>
+  <p style="font-size:16px"><b>Wo?</b> Oben auf <b>⚙ Einstellungen</b>, dort ganz oben das Feld <b>„Dein Name an diesem Gerät“</b>.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" onclick="gotoName()">⚙ Jetzt Namen eintragen</button><button class="btn sec" onclick="sheetBack()">Abbrechen</button></div>`);
+  return true;
+}
+function gotoName(){closeModal();openSettings();const e=document.getElementById('devName');if(e){e.scrollIntoView({block:'center'});e.focus()}}
+function waExport(){if(needName('Der Export'))return;waDialog({title:'Nachricht mit den Zahlungen',text:lastSummary(),name:exportName(),content:exportJson('WhatsApp'),mime:'application/json'})}
 const logButton=()=>`<div style="margin:8px 0"><button class="btn sec" onclick="openLog()">🧾 Änderungsprotokoll</button></div>`;
 const undoBtn=()=>`<button class="btn sec" ${undoStack.length?'':'disabled'} onclick="undo()" title="Letzte Änderung zurücknehmen">↶ Rückgängig${undoStack.length?' ('+undoStack.length+')':''}</button>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -612,12 +627,12 @@ function replay(){
 /* ---------- Anzeige ---------- */
 let HOME=true; // beim Start der App zuerst der Startbildschirm
 function goHome(){closeModal();HOME=true;render();window.scrollTo(0,0)}
-function goApp(){closeModal();HOME=false;render();window.scrollTo(0,0)}
+function goApp(){if(!S.started&&needName('Ein neuer Spieltag'))return;closeModal();HOME=false;render();window.scrollTo(0,0)}
 function home(){
   const it=(ic,t,fn,cls)=>`<button class="menu-item ${cls||''}" onclick="${fn}"><span>${ic}</span>${t}</button>`;
   const main=S.started?it('▶','Spieltag fortsetzen ('+S.hands.length+' Spiele)','goApp()','prim'):it('＋','Neuer Spieltag','goApp()','prim');
   const items=[...(S.started?[it('⚙','Einstellungen','openSettings()'),it('✅','Spieltag abschließen','closeDay()')]:[]),...(reopenable()?[it('↩','Letzten Spieltag wieder öffnen','reopenLastDay()')]:[]),it('📋','Gesamtansicht','openOverview()'),it('📊','Statistik','openStats()'),it('🏆','Saisons','openSeasons()'),it('📅','Termine','openAppts()'),it('📤','Export / Senden','openExport()'),it('📥','Import','openImport()'),it('🔍','Suche','openSearch()'),it('❓','Hilfe','openHelp()'),it('ℹ','Info','openInfo()')];
-  return `<div class="home">${navBar(null,true)}<div class="homelogo" onclick="openInfo()">${logoSvg(S.logo,240)}</div><h1 class="hometitle">${APP_NAME}</h1><div class="muted" style="text-align:center;margin-bottom:14px">${APP_TAG}<br><small>Version ${APP_VERSION}</small></div><div class="homemain">${main}</div>${missLine()}${nextApptLine()}<div class="menu-grid">${items.join('')}</div></div>`;
+  return `<div class="home">${navBar(null,true)}<div class="homelogo" onclick="openInfo()">${logoSvg(S.logo,240)}</div><h1 class="hometitle">${APP_NAME}</h1><div class="muted" style="text-align:center;margin-bottom:14px">${APP_TAG}<br><small>Version ${APP_VERSION}</small></div>${homeNameWarn()}<div class="homemain">${main}</div>${missLine()}${nextApptLine()}<div class="menu-grid">${items.join('')}</div></div>`;
 }
 function render(){
   document.getElementById('app').innerHTML=HOME?home():S.started?board():setup();
@@ -661,7 +676,7 @@ function pickName(i,v){
   if(v==='__new'){S.players[i]='';render();const el=document.getElementById('nm'+i);if(el)el.focus();return}
   S.players[i]=v;render();
 }
-function startDay(){
+function startDay(){if(needName('Ein neuer Spieltag'))return;
   for(let i=0;i<S.n;i++){if(!S.players[i])S.players[i]=NAMES[i]}
   S.startDealer=0; // der 1. eingetragene Spieler gibt zuerst
   S.startRounds=3; // neuer Spieltag: immer 3 Bock-/Ramschrunden, unabhängig von der Spieleranzahl
@@ -1676,10 +1691,10 @@ function emailSection(){
 function openSettings(){
   if(SETONLY){
     document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet">${navBar('closeModal()')}<h1>Einstellungen</h1>
+  ${devNameField()}
   <label>Ablageordner für Import und Export</label>
   <div class="prev" style="margin:4px 0;font-weight:400">${folderLabel()?'Ordner: <b>'+esc(folderLabel())+'</b> – Export speichert dort, Import zeigt die Dateien dort.':'Nicht festgelegt – Standardordner des Geräts (Android: Downloads/SkatLog) bzw. Download-Ordner des Browsers.'}</div>
   ${canPickDir()?`<p class="muted">Tipp: Wähle einen eigenen Unterordner (z. B. „Skat“), nicht „Dokumente“, „Downloads“ oder „Desktop“ selbst – die sperrt der Browser.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="pickDir()">Ordner wählen …</button>${folderLabel()?'<button class="btn sec" onclick="clearDir()">Ordner entfernen</button>':''}</div>`:'<p class="muted">Ein fester Ordner lässt sich nur in Chrome oder Edge am PC wählen. Auf dem Handy und in anderen Browsern bestimmt der Browser den Speicherort (meist „Downloads“).</p>'}
-  ${devNameField()}
   ${logButton()}
   ${emailSection()}
   ${spSettings()}
@@ -1689,6 +1704,7 @@ function openSettings(){
   const st=S.settings;
   const chk=(k,l)=>`<label class="chk"><input type="checkbox" ${st[k]?'checked':''} onchange="S.settings['${k}']=this.checked;save();render()"> ${l}</label>`;
   document.getElementById('modal').innerHTML=`<div class="modal"><div class="sheet">${navBar('closeModal()')}<h1>Einstellungen</h1>
+  ${devNameField()}
   ${S.started?`<label>Namen</label>${S.players.map((p,i)=>`<input type="text" value="${esc(p)}" style="margin-bottom:6px" onchange="S.players[${i}]=this.value.trim()||'Spieler ${i+1}';save();render()">`).join('')}
   <label>Mitspieler (wirkt ab dem nächsten Spiel)</label>
   ${(()=>{const R=replay();
@@ -1702,7 +1718,6 @@ function openSettings(){
   <label>Ablageordner für Import und Export</label>
   <div class="prev" style="margin:4px 0;font-weight:400">${folderLabel()?'Ordner: <b>'+esc(folderLabel())+'</b> – Export speichert dort, Import zeigt die Dateien dort.':'Nicht festgelegt – Standardordner des Geräts (Android: Downloads/SkatLog) bzw. Download-Ordner des Browsers.'}</div>
   ${canPickDir()?`<p class="muted">Tipp: Wähle einen eigenen Unterordner (z. B. „Skat“), nicht „Dokumente“, „Downloads“ oder „Desktop“ selbst – die sperrt der Browser.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="pickDir()">Ordner wählen …</button>${folderLabel()?'<button class="btn sec" onclick="clearDir()">Ordner entfernen</button>':''}</div>`:'<p class="muted">Ein fester Ordner lässt sich nur in Chrome oder Edge am PC wählen. Auf dem Handy und in anderen Browsern bestimmt der Browser den Speicherort (meist „Downloads“).</p>'}
-  ${devNameField()}
   ${logButton()}
   ${emailSection()}
   ${spSettings()}
@@ -1804,6 +1819,7 @@ function dayDateWarn(inId,msgId,exceptId){
   m.innerHTML=dup?'⚠ Für diesen Tag gibt es schon einen gespeicherten Spieltag.':'';
 }
 function doCloseDay(send){
+  if(send&&needName('Das Abschließen mit Senden'))return;
   const di=document.getElementById('dayDateIn');
   if(di){
     if(!di.value||!ymdParse(di.value)){toast('Bitte ein gültiges Datum wählen.');return}
@@ -2291,7 +2307,7 @@ document.addEventListener('keydown',e=>{const t=e.target;if(!isAugIn(t)||(e.key!
   e.preventDefault();if(!e.repeat)_akn=0;_akn++;augStep(t.id,(e.key==='ArrowUp'?1:-1)*(_akn<=5?1:5))});
 document.addEventListener('keyup',()=>{_akn=0});
 const androidApp=()=>typeof window.AndroidBridge!=='undefined'&&window.AndroidBridge; // läuft in der Android-App (WebView)
-async function exportData(json){await saveText(exportName(),json||exportJson('Speichern'),'application/json')} // alle Daten (Spiele, Saisons, Termine mit Verlauf)
+async function exportData(json){if(!json&&needName('Der Export'))return;await saveText(exportName(),json||exportJson('Speichern'),'application/json')} // alle Daten (Spiele, Saisons, Termine mit Verlauf)
 async function saveText(name,text,mime){ // Datei in den Ablageordner bzw. als Download speichern
 
   if(androidApp()){androidApp().saveFile(name,text);return} // Android: Datei im Ordner „Downloads“
@@ -2315,6 +2331,7 @@ function lastSummary(){
 }
 // Teilen-Dialog des Geräts (dort die WhatsApp-Gruppe wählen); Datei mit allen Daten wird angehängt
 async function shareAll(text){
+  if(needName('Der Export'))return;
   const json=exportJson('Teilen');
   if(androidApp()){androidApp().shareFile(exportName(),json,text);return} // Android: Teilen-Menü mit Datei und Text
   try{
@@ -2428,11 +2445,13 @@ async function mailMobileGo(){
 }
 // Alle Daten als Text in die Zwischenablage kopieren (z. B. in eine E-Mail oder Notiz einfügen; zurück per Import → „Inhalt einfügen“)
 async function copyData(){
+  if(needName('Der Export'))return;
   const json=exportJson('Zwischenablage');
   try{await navigator.clipboard.writeText(json);toast('Alle Daten kopiert ('+Math.round(json.length/1024)+' KB). In E-Mail oder Notiz einfügen; zurück über Import → „Inhalt einfügen“.',7000)}
   catch(e){toast('Kopieren nicht möglich (Zugriff auf die Zwischenablage verweigert).',5000)}
 }
 async function mailResult(){
+  if(needName('Der Export'))return;
   const day=S.hands.length?curDay():S.days[S.days.length-1];
   if(!day){toast('Es gibt noch keinen Spieltag zum Senden.');return}
   const to=mailList(),subject='Ergebnis Skatabend '+fmtDate(day.date),body=summaryText(day),fname=exportName(),json=exportJson('E-Mail');
@@ -2450,9 +2469,9 @@ async function mailResult(){
 function sendTextWhatsApp(text){if(androidApp()){androidApp().shareText(text);return}window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank')}
 function openExport(){
   showSheet(`<h1>Export / Senden</h1><p class="muted">Enthält alle Daten: alle Saisons, alle Spieltage, den laufenden Spieltag sowie alle Termine mit ihrem Änderungsverlauf.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn" onclick="waDialog({title:'Nachricht mit den Zahlungen',text:lastSummary(),name:exportName(),content:exportJson('WhatsApp'),mime:'application/json'})">💬 An WhatsApp senden (Text + Datei)</button>
-  <button class="btn" onclick="mailResult()" title="Neue E-Mail mit allen Empfängern aus den Einstellungen, Ergebnis-Text und Datei">✉ Per E-Mail senden</button>${androidApp()?'':'<button class="btn sec" onclick="copyData()" title="Alle Daten als Text in die Zwischenablage">📋 Datei-Inhalt kopieren</button>'}</div>
   ${devNameField()}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn" onclick="waExport()">💬 An WhatsApp senden (Text + Datei)</button>
+  <button class="btn" onclick="mailResult()" title="Neue E-Mail mit allen Empfängern aus den Einstellungen, Ergebnis-Text und Datei">✉ Per E-Mail senden</button>${androidApp()?'':'<button class="btn sec" onclick="copyData()" title="Alle Daten als Text in die Zwischenablage">📋 Datei-Inhalt kopieren</button>'}</div>
   ${logButton()}
   <label>Vorschau des Textes</label><pre style="white-space:pre-wrap;background:var(--chip);padding:10px;border-radius:8px;font:13px/1.4 inherit">${esc(lastSummary())}</pre>
   <button class="btn sec" onclick="closeModal()">Schließen</button>`);
@@ -3088,7 +3107,7 @@ async function waStep(n){
 }
 
 /* ---------- Logos, Info, Hilfe, Suche ---------- */
-const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.34.2',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
+const APP_NAME='Skat-LOGGER',APP_TAG='Spielverlauf aufschreiben + Statistik + mehr',APP_VERSION='1.35.0',APP_BUILD='2026-10-23',APP_UPDATED='2026-12-30';
 const LOGOS=[
   {n:'Kartenfächer',svg:`<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI Symbol,Arial,sans-serif"><rect width="128" height="128" rx="28" fill="#17382a"/><text x="64" y="31" text-anchor="middle" font-family="Georgia,serif" font-size="21" font-weight="700" fill="#f6f1e3" letter-spacing="3">SKAT</text><text x="64" y="118" text-anchor="middle" font-family="Georgia,serif" font-size="19" font-weight="700" fill="#e8b923" letter-spacing="4">LOG</text><g transform="translate(12.8 16) scale(0.8)"><g transform="rotate(-24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♦</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♦</text></g><g transform="rotate(24 64 104)"><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#c0392b">♥</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#c0392b">♥</text></g><g><rect x="40" y="30" width="48" height="68" rx="6" fill="#fff" stroke="#cfc8b4" stroke-width="1.5"/><text x="47" y="50" font-size="15" fill="#1d2a24">♠</text><text x="64" y="80" font-size="32" text-anchor="middle" fill="#1d2a24">♠</text></g></g></svg>`},
 ];
@@ -3263,7 +3282,7 @@ const HELPSUB=[ // Unterabschnitte; HELP (unten) fasst sie zu 7 Hauptabschnitten
 <tr><td><b>↶ Rückgängig</b></td><td>Nimmt den Import zurück, solange die App offen ist.</td></tr>
 </tbody></table>
 <p><b>Änderungsprotokoll</b> (⚙ Einstellungen oder Export / Senden → „🧾 Änderungsprotokoll“): zeigt, wann wer was geändert, importiert, zurückgenommen oder exportiert hat. Es steht in jeder Exportdatei und wird beim Import mit deinem Protokoll zusammengeführt. Beim Import nennt es den Namen der Datei, aus der die Daten stammen (bei „Inhalt einfügen“ steht „eingefügter Text“). „Export-Datei erstellt“ heißt: Die Datei wurde erzeugt, nicht unbedingt auch abgeschickt.</p>
-<p><b>Dein Name an diesem Gerät</b> (⚙ Einstellungen oder Export / Senden): Unter diesem Namen stehen deine Änderungen und Exporte im Protokoll. Ohne Namen steht dort „unbekannt“. Der Name bleibt auf diesem Gerät, auch nach „Alles ersetzen“. Das Protokoll beginnt mit Version 1.34.0, ältere Änderungen sind nicht enthalten.</p>`}
+<p><b>Dein Name an diesem Gerät</b> (⚙ Einstellungen oder Export / Senden): Unter diesem Namen stehen deine Änderungen und Exporte im Protokoll. <b>Ohne Namen lassen sich kein neuer Spieltag anlegen und keine Daten exportieren</b> (Speichern, WhatsApp, E-Mail, Kopieren); dann erscheint eine Meldung mit dem Knopf „⚙ Jetzt Namen eintragen“. Solange der Name fehlt, steht dieser Hinweis auch direkt auf der Startseite. Ein laufender Spieltag lässt sich weiter bearbeiten und ohne Senden abschließen. Der Name bleibt auf diesem Gerät, auch nach „Alles ersetzen“. Das Protokoll beginnt mit Version 1.34.0, ältere Änderungen sind nicht enthalten.</p>`}
 ];
 // Edge lässt Webseiten keine edge://-Seiten öffnen, deshalb wird die Adresse kopiert (Rückmeldung direkt unter dem Knopf)
 function edgeBtn(url,label){return `<button type="button" class="btn sec" data-copy="${url}" onclick="copyAddr(this)">📋 ${label||'Adresse kopieren'}</button><span role="status" style="display:block;margin:4px 0;overflow-wrap:anywhere;user-select:all">${url}</span>`}
@@ -3293,7 +3312,7 @@ const HELP=[
 <li><b>Web-App (iPhone, iPad, Android, Browser):</b> die Adresse <b>https://snoopy-wup.github.io/skat-app/</b> öffnen. <b>Android (Chrome):</b> Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“. <b>iPhone (Safari):</b> Teilen → „Zum Home-Bildschirm“. Die Web-App läuft danach wie eine App, auch ohne Netz.</li>
 <li><b>Updates der Web-App</b> kommen von selbst: Beim Öffnen prüft die App, ob eine neuere Version auf dem Server liegt, und zeigt „Neue Version … verfügbar – jetzt laden“. Deine Daten bleiben dabei erhalten. Mit <b>Info → Nach Update suchen</b> prüfst du von Hand. Zeigt die App nach einem Update noch die alte Version, die Seite zweimal neu laden oder die App ganz schließen und neu öffnen.</li>
 <li>Die Versionsnummer steht auf dem Startbildschirm unter dem Titel und unter ℹ Info.</li></ul>`},
-{id:'grund',t:'3. Grundeinstellungen einrichten',h:`<ol><li><b>Neuer Spieltag</b> (Startbildschirm): <b>3 oder 4 Spieler</b> wählen und die <b>Namen</b> eintragen (Auswahl Guido, Karsten, Martin, Peter oder „Anderer Name …“). Der erste Spieler gibt zuerst.</li>
+{id:'grund',t:'3. Grundeinstellungen einrichten',h:`<ol><li><b>Zuerst:</b> unter <b>⚙ Einstellungen</b> ganz oben <b>„Dein Name an diesem Gerät“</b> eintragen. Ohne Namen gibt es keinen neuen Spieltag und keinen Export.</li><li><b>Neuer Spieltag</b> (Startbildschirm): <b>3 oder 4 Spieler</b> wählen und die <b>Namen</b> eintragen (Auswahl Guido, Karsten, Martin, Peter oder „Anderer Name …“). Der erste Spieler gibt zuerst.</li>
 <li><b>Grundeinsatz</b> (Standard 25 €) und <b>Wert von 100 Punkten</b> (Standard 0,50 €) eintragen. Mit 0,50 € zahlt man <b>1 € je angefangene 200 Punkte</b> (1–200 Punkte = 1 €, 201–400 = 2 € …) plus Grundeinsatz. Der zuletzt eingegebene Wert bleibt für den nächsten Spieltag erhalten.</li>
 <li><b>Spiel starten.</b> Danach erreichst du die <b>⚙ Einstellungen</b> über den Knopf in der oberen Leiste. Dort stehen:
 <ul><li>Namen, Mitspieler kommen/gehen, Grundeinsatz und Punktwert,</li>
